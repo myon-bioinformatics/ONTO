@@ -1,4 +1,5 @@
 import copy
+import importlib.util
 import json
 import subprocess
 import sys
@@ -7,8 +8,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE = ROOT / "examples/procedure-guide/housing-contract.json"
-sys.path.insert(0, str(SAMPLE.parent))
-from build_guide import render
+_GUIDE_SPEC = importlib.util.spec_from_file_location("onto_procedure_guide", SAMPLE.with_name("build_guide.py"))
+_GUIDE = importlib.util.module_from_spec(_GUIDE_SPEC)
+_GUIDE_SPEC.loader.exec_module(_GUIDE)
+render = _GUIDE.render
 
 
 class ProcedureGuideTests(unittest.TestCase):
