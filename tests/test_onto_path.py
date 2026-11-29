@@ -23,11 +23,9 @@ def _touch(path, text="marker\n"):
 
 class PathTests(unittest.TestCase):
     def setUp(self):
-        self._environ = patch.dict(os.environ, {}, clear=False)
-        self._environ.start()
+        self.enterContext(patch.dict(os.environ))
         os.environ.pop(onto_path.ONTO_ENV, None)
         os.environ.pop(onto_path.TAXONTOY_ENV, None)
-        self.addCleanup(self._environ.stop)
 
     def test_explicit_beats_env_beats_sibling_beats_walk_up(self):
         marker = onto_path.ONTO_MARKER
@@ -249,11 +247,12 @@ class PathTests(unittest.TestCase):
             _touch(checkout / marker, "marker = True\n")
             _touch(tax / table, "{}\n")
             anchor = _touch(checkout / "tool.py", "")
-            saved_module = sys.modules.get("knowledgegraph")
-            saved_path = list(sys.path)
-            saved_resolved = dict(onto_path.RESOLVED)
-            sys.modules.pop("knowledgegraph", None)
-            try:
+            with (
+                patch.dict(sys.modules),
+                patch.object(sys, "path", sys.path.copy()),
+                patch.object(onto_path, "RESOLVED", {}),
+            ):
+                sys.modules.pop("knowledgegraph", None)
                 found = onto_path.bind(anchor, {"ONTO": checkout, "TaxOntOy": tax})
                 self.assertEqual(found["ONTO"], checkout.resolve())
                 self.assertEqual(found["TaxOntOy"], tax.resolve())
@@ -285,23 +284,13 @@ class PathTests(unittest.TestCase):
                 self.assertEqual(set(only_tax), {"TaxOntOy"})
                 self.assertEqual(only_tax["TaxOntOy"], tax.resolve())
                 self.assertNotIn("knowledgegraph", sys.modules)
-            finally:
-                sys.path[:] = saved_path
-                onto_path.RESOLVED.clear()
-                onto_path.RESOLVED.update(saved_resolved)
-                if saved_module is None:
-                    sys.modules.pop("knowledgegraph", None)
-                else:
-                    sys.modules["knowledgegraph"] = saved_module
 
     def test_verify_origin_names_a_missing_or_foreign_module(self):
         marker = onto_path.ONTO_MARKER
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp) / "checkout"
             _touch(checkout / marker, "marker = True\n")
-            saved_module = sys.modules.get("knowledgegraph")
-            saved_other = sys.modules.get("other_mod")
-            try:
+            with patch.dict(sys.modules):
                 missing = types.ModuleType("knowledgegraph")
                 missing.__file__ = None
                 sys.modules["knowledgegraph"] = missing
@@ -323,15 +312,6 @@ class PathTests(unittest.TestCase):
                 self.assertIn(f"knowledgegraph={checkout.parent / marker}", message)
                 self.assertIn("other_mod=(なし)", message)
                 self.assertIn("ONTO_ROOT= を渡す", message)
-            finally:
-                if saved_module is None:
-                    sys.modules.pop("knowledgegraph", None)
-                else:
-                    sys.modules["knowledgegraph"] = saved_module
-                if saved_other is None:
-                    sys.modules.pop("other_mod", None)
-                else:
-                    sys.modules["other_mod"] = saved_other
 
 
 if __name__ == "__main__":
