@@ -61,6 +61,7 @@ OTL はこの実装に事例・判断を渡し、論理検証で使ったデー�
 
 The `onto-shared` distribution installs `onto`. Help, version inspection,
 and the shared Python modules need no RDF dependencies.
+Python 3.11+ (✅ 3.12 confirmed by SHA comparison / 🧪 built and tested on the newest 3.x / ⭐ recommended: the newest 3.x).
 
 - `onto exchange export neo4j trial graph.json` writes JSON to a file.
   Use `graph.ttl` for a Turtle file, or omit the filename for Turtle on stdout.
