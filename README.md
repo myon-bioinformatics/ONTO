@@ -53,6 +53,10 @@ python -m ontology export neo4j demo --format json > graph.json
 
 OTL はこの実装に事例・判断を渡し、論理検証で使ったデータが DB 往復後も同じかを調べます。
 
+### 🎚 変数の登録
+
+[examples/variables.ttl](examples/variables.ttl) は、リポジトリをまたいで使う変数の登録です。値（`rdf:value`）は決め打ちではなく動かしてよい数で、値域（SHACL の `sh:minExclusive`・`sh:maxInclusive` など）の中に置きます。最初の登録は ε（`urn:onto:variable:epsilon`、0 < ε ≤ 1/100、既定 1e-9。Aoi の `research/epsilon-generality` で決めた値域）。FluidFullSpeedSimulation の TTL はこのファイルをそのまま読み、係数にこの IRI を名指しして使います（`ex:すぐ流す f:tau <urn:onto:variable:epsilon>`）。
+
 ### `onto` CLI
 
 The `onto-shared` distribution installs `onto`. Help, version inspection,
