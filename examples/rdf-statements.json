@@ -1,0 +1,14 @@
+{
+  "schema": "onto-rdf-statements/1",
+  "id": "canonical-directed-terms",
+  "triples": [
+    ["<urn:a>", "<urn:related>", "<urn:b>"],
+    ["<urn:a>", "<urn:opposed>", "<urn:b>"],
+    ["<urn:b>", "<urn:related>", "<urn:a>"],
+    ["<urn:a>", "<urn:related>", "<urn:a>"],
+    ["<urn:a>", "<urn:value>", "\"urn:b\""],
+    ["<urn:a>", "<urn:value>", "\"label\"@en"],
+    ["<urn:a>", "<urn:value>", "\"label\"@ja"],
+    ["<urn:a>", "<urn:value>", "\"7\"^^<http://www.w3.org/2001/XMLSchema#integer>"]
+  ]
+}

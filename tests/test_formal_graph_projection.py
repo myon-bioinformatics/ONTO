@@ -20,16 +20,8 @@ except ModuleNotFoundError:
     Graph = None
 
 
-TRIPLES = (
-    ("<urn:a>", "<urn:related>", "<urn:b>"),
-    ("<urn:a>", "<urn:opposed>", "<urn:b>"),
-    ("<urn:b>", "<urn:related>", "<urn:a>"),
-    ("<urn:a>", "<urn:related>", "<urn:a>"),
-    ("<urn:a>", "<urn:value>", '"urn:b"'),
-    ("<urn:a>", "<urn:value>", '"label"@en'),
-    ("<urn:a>", "<urn:value>", '"label"@ja'),
-    ("<urn:a>", "<urn:value>", '"7"^^<http://www.w3.org/2001/XMLSchema#integer>'),
-)
+FIXTURE = Path(__file__).resolve().parents[1] / "examples/rdf-statements.json"
+TRIPLES = tuple(tuple(row) for row in json.loads(FIXTURE.read_text(encoding="utf-8"))["triples"])
 
 
 def relationship_triples(view):
