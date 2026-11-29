@@ -1,0 +1,16 @@
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix var: <urn:onto:variable:> .
+
+# 🎚 横断で使う変数の登録。値（rdf:value）は決め打ちではなく動かしてよい数で、値域（sh:…）の中に置く。
+# 使う側（FFSS の TTL・流れの実験室のつまみ など）は、係数にこの IRI を名指しして同じ値・同じ値域を使う。
+
+var:epsilon a <urn:onto:Variable> ;
+    rdfs:label "ε"@ja , "epsilon"@en ;
+    rdfs:comment "0 に近い正の数。値がちょうど境界（0）に乗って式が退化するところに、0 の代わりに置く。値域の中のどこに置いても結論が変わらないことを確かめて使う。"@ja ;
+    rdf:value 1e-9 ;
+    sh:minExclusive 0 ;
+    sh:maxInclusive 1e-2 ;
+    rdfs:seeAlso <https://github.com/myon-bioinformatics/Aoi/tree/main/research/epsilon-generality> ,
+        <https://github.com/myon-bioinformatics/SakAnalytics/blob/main/sakanalytics.py> .
