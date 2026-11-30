@@ -33,6 +33,8 @@ on:
       - "pyproject.toml"
       - "docs/assets/**"
       - ".github/workflows/pages.yml"
+  schedule:
+    - cron: "48 18 * * 1"   # 🔁 weekly: the guide follows PySaiyanWeBoo@main and the code its 🧩 機能一覧 reads
 
 permissions:
   contents: read
