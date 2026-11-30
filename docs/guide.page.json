@@ -1,5 +1,5 @@
 {
-  "schema": "web-ui-page/1",
+  "schema": "pswb-page/1",
   "title": "🕸 ONTO 利用ガイド",
   "theme": "modern",
   "description": "オントロジーに絡むリポジトリを紐付ける索引と、横断して使う Python API（語彙検査・グラフ操作・RDF の出し入れ）。",
