@@ -19,7 +19,7 @@
 
 [Aoi の共有ツール配布](https://github.com/myon-bioinformatics/Aoi) に合わせ、オントロジー固有の共通処理はここで検証し、利用側は採用したコミットとファイルを固定します。
 
-**移行中:** 既存の [knowledgegraph.py](knowledgegraph.py) と [mottainai.py](mottainai.py) は、まだ旧参照先（OnTautoLogy、TaxOntOy、TopOntoLogyなど）があるため暫定保持する。新しい汎用処理はONTOへ追加せず、[QueRyu #94](https://github.com/myon-bioinformatics/QueRyu/pull/94) に移した正本へ実装する。利用元の固定SHA・生成物を切り替えた後、旧ファイルを削除する。
+**移行中:** 既存の [knowledgegraph.py](knowledgegraph.py) は、まだ旧参照先（OnTautoLogy、TaxOntOy、TopOntoLogyなど）があるため暫定保持する。新しい汎用処理はONTOへ追加せず、[QueRyu #94](https://github.com/myon-bioinformatics/QueRyu/pull/94) に移した正本へ実装する。利用元の固定SHA・生成物を切り替えた後、旧ファイルを削除する。
 語彙やグラフ構造の変更は ONTO、論理的に成立する条件や反例の変更は OTL で扱います。
 
 ## パス解決の正本
@@ -141,23 +141,6 @@ JSON のノード・有向関係へ移す際の情報保持を Lean で証明し
 
 GIF は BrowserTestKit の `evidence_gif.py` で撮りました（受領票 [`docs/assets/graphs.json`](docs/assets/graphs.json)）。
 
-### 汎用リンク欠落検査（現在の正本はQueRyu）
+### 汎用リンク欠落検査
 
-[QueRyu `mottainai.py`](https://github.com/myon-bioinformatics/QueRyu/blob/main/mottainai.py) checks the explicit
-`expected_links` triples in a JSON graph without inferring what should be
-connected. Pipe a graph with `audit-links -`, or provide a separate JSON list
-with `--expected expected.json`. With both endpoints present, a missing direct
-edge is `unlinked`; a missing node is `missing-endpoint`; a node expressly
-marked `"available": false` is `unavailable-endpoint`. These checks complement
-vocabulary validation; they do not prove that existing edges are correct.
-The exit codes are 0 for no gaps, 1 for findings, and 2 for invalid input.
-
-Run the [small regression corpus](examples/mottainai/evidence-links.json):
-```sh
-python -S mottainai.py examples/mottainai/evidence-links.json
-# Same command through the installed package:
-onto audit-links examples/mottainai/evidence-links.json
-```
-Add new known cases to this corpus as the distinctions improve. Domain data
-stays upstream: Err-o-RoadRunner generates its detailed graph from its existing
-failure corpus, without replicating that corpus in ONTO.
+一般的な有向リンク欠落の検査・CLI・テストは、[QueRyuのmottainai.py](https://github.com/myon-bioinformatics/QueRyu/blob/main/mottainai.py) に移管しました。ONTOのCLIからは削除し、オントロジー固有の制約・RDF処理を提供します。

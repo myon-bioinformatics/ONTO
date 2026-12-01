@@ -7,9 +7,6 @@
       ],
       [
         "exchange"
-      ],
-      [
-        "audit-links"
       ]
     ]
   },
@@ -18,8 +15,5 @@
   },
   {
     "source": "knowledgegraph.py"
-  },
-  {
-    "source": "mottainai.py"
   }
 ]
