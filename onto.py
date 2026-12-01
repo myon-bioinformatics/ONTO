@@ -17,9 +17,12 @@ import knowledgegraph as kg
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="onto.py", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("build", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order"):
+    for action in ("build", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order", "owl", "shacl"):
         cmd = commands.add_parser(action)
-        cmd.add_argument("graph", type=Path, help="nodes/edges JSON; - for stdin")
+        cmd.add_argument("graph", type=Path, help="nodes/edges JSON, or RDF file for owl/shacl")
+        if action == "shacl":
+            cmd.add_argument("shapes", type=Path, help="SHACL shapes RDF file")
+            cmd.add_argument("--inference", choices=("none", "rdfs", "owlrl", "both"), default="none")
         if action == "focus":
             cmd.add_argument("node", help="the focus node id")
         if action in ("focus", "slice"):
@@ -41,6 +44,17 @@ def main(argv=None):
             cmd.add_argument("--focus")
     args = parser.parse_args(argv)
     try:
+        if args.action in ("owl", "shacl"):
+            import ontology
+            rdf = ontology.read_graph(args.graph)
+            if args.action == "owl":
+                result = ontology.named_axioms(rdf)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
+            import shacl
+            result = shacl.check(rdf, ontology.read_graph(args.shapes), inference=args.inference)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result["conforms"] else 1
         graph = json.load(sys.stdin) if args.graph == Path("-") else json.loads(args.graph.read_text(encoding="utf-8"))
         if args.action == "build":
             result = kg.build_graph(graph["nodes"], graph["edges"], schema=graph.get("schema"))
@@ -60,7 +74,7 @@ def main(argv=None):
             result = kg.relation_cycles(graph["edges"])
         else:
             result = kg.topological_order(graph["edges"])
-    except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, ImportError, json.JSONDecodeError) as exc:
         parser.exit(2, f"{parser.prog}: {exc}\n")
     print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=2))
     return 0

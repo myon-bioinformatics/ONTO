@@ -1,0 +1,5 @@
+@prefix food: <urn:food:> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+food:good a food:Food ; food:protein_g "20.0"^^xsd:decimal .
+food:bad a food:Food ; food:protein_g "-1.0"^^xsd:decimal .

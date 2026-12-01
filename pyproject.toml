@@ -11,6 +11,7 @@ license = {file = "LICENSE"}
 
 [project.optional-dependencies]
 exchange = ["rdflib>=7", "neo4j>=5"]
+shacl = ["rdflib>=7", "pyshacl>=0.29"]
 
 [project.scripts]
 onto = "onto_cli:main"

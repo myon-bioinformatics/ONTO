@@ -33,6 +33,22 @@
       [
         "perturb",
         "--help"
+      ],
+      [
+        "owl",
+        "--help"
+      ],
+      [
+        "shacl",
+        "--help"
+      ]
+    ]
+  },
+  {
+    "source": "shacl.py",
+    "cli": [
+      [
+        "--help"
       ]
     ]
   }

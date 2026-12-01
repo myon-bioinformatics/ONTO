@@ -127,6 +127,28 @@
                       "text": "python3 -S onto.py focus graph.json food:a --depth 2\npython3 -S onto.py mask graph.json --node food:a --key name\npython3 -S onto.py perturb graph.json --mode dangling-edge"
                     }
                   ]
+                },
+                {
+                  "type": "card",
+                  "title": "🦉 OWL 公理の取得",
+                  "text": "オントロジーの名前付き公理を列挙します。推論や外部通信は行いません。",
+                  "blocks": [
+                    {
+                      "type": "output",
+                      "text": "python onto.py owl examples/food-ontology.ttl"
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "✅ SHACLの規格検証",
+                  "text": "検証エンジンはオプション。例の食品成分データには負数があり違反として報告します。",
+                  "blocks": [
+                    {
+                      "type": "output",
+                      "text": "python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl"
+                    }
+                  ]
                 }
               ]
             }
