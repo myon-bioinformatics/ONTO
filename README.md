@@ -53,6 +53,31 @@ knowledgegraph.search(index, "module not found")   # [(id, score), ...] 近い�
 - `pack_vector` / `unpack_vector`: 埋め込み（別の所で動かしたモデルのベクトル）を int8 の短い文字列にする。
 - `neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
 
+### 📐 数値ベクトル：食品成分などの量を比較する
+
+食品成分の kcal・タンパク質・脂質・炭水化物は、文章の埋め込みモデルを使わず **数値ベクトルとして直接索引化**できる。
+取得・出典・原本の責務は Aoi 側、共通のベクトル索引とグラフ操作は ONTO 側に置く。
+既存の `neighbors` はコサイン類似度による意味ベクトル用。新しい `numeric_index` / `weighted_rms` / `numeric_search` は数値の大きさを残して比較する。
+正規化コサインだけでは 100 kcal と 200 kcal の違いが消えてしまうため、食品の量の比較にはこちらを使う。
+
+```python
+index = knowledgegraph.numeric_index(
+    {'mext:01088': [156, 2.5, 0.3, 37.1], 'mext:01110': [358, 6, 1, 78]},
+    dimensions=['kcal', 'protein_g', 'fat_g', 'carbohydrate_g'],
+    source_sha256='a' * 64,  # サンプル。実際には検証済み原本SHAを渡す。
+)
+hits = knowledgegraph.numeric_search(
+    index, [156, 2.5, 0.3, 37.1], k=1, exclude=['mext:01088'],
+    weights=[1, 1, 1, 1], scales=[100, 10, 10, 25],
+    expected_source_sha256='a' * 64,
+)
+```
+
+索引は `kg-numeric-vectors/1` 形式の JSON で保存・再利用可能。検索は標準ライブラリだけの O(N) 正確検索なので、約2,500食品程度では追加DBやANNライブラリを要求しない。
+同じカロリー当たりの比較は入力側で100 kcalに換算し、`active=(1, 2, 3)` で固定エネルギー軸を除く。
+未測定・微量・推定値は事実値とは別に入力側の方針で扱い、未測定をゼロ補完しない。
+比較条件・重み・尺度・出典SHAを記録して初めて `SIMILAR_TO` 関係としてグラフに足す。近さだけでは同一性や食品の推奨を意味しない。
+
 ## RDF・プロパティグラフの入出力
 
 [ontology.py](ontology.py) は RDF の読み込み、SPARQL 照会、Neo4j・ArcadeDB への入出力を担当します。
