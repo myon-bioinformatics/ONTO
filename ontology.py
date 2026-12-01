@@ -246,5 +246,44 @@ def main(argv=None, *, prog="ontautology exchange"):
     return 0
 
 
+
+
+# OWL/RDFS authoring and inspection stay in ONTO.
+# Deliberately no reasoner, imports fetch, SWRL evaluator or closed-world validation.
+def named_axioms(graph):
+    """Read asserted *named* OWL/RDFS binary axioms from an rdflib.Graph.
+
+    This is a bounded RDF projection, not OWL 2 DL parsing or entailment.
+    Anonymous class expressions (blank nodes) cannot be represented in this
+    format and raise rather than silently pretending to be complete.
+    All IRI spellings survive unchanged.
+    """
+    from rdflib import URIRef
+    from rdflib.namespace import OWL, RDFS
+
+    predicates = {
+        RDFS.subClassOf: "subClassOf",
+        RDFS.subPropertyOf: "subPropertyOf",
+        OWL.equivalentClass: "equivalentClass",
+        OWL.disjointWith: "disjointWith",
+        OWL.equivalentProperty: "equivalentProperty",
+        OWL.inverseOf: "inverseOf",
+        OWL.sameAs: "sameAs",
+        OWL.differentFrom: "differentFrom",
+    }
+    axioms = []
+    for predicate, kind in predicates.items():
+        for subject, obj in graph.subject_objects(predicate):
+            if not isinstance(subject, URIRef) or not isinstance(obj, URIRef):
+                raise ValueError(f"{kind} uses an anonymous or complex OWL expression; "
+                                 "named_axioms only supports named IRI endpoints")
+            axioms.append({
+                "kind": kind, "subject": str(subject),
+                "predicate": str(predicate), "object": str(obj),
+            })
+    return sorted(axioms, key=lambda row: (row["subject"], row["predicate"], row["object"]))
+
+
+__all__ += ["named_axioms"]
 if __name__ == "__main__":
     raise SystemExit(main(prog="python -m ontology"))

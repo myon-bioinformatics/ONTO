@@ -49,6 +49,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[exchange]"
+          # SHACL engine is opt-in for users; CI exercises real positive/negative shapes.
+          uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[shacl]"
           # Isolated (-I) consumer cannot see PYTHONPATH. Install only the pinned single-file query module.
           cp "$GITHUB_WORKSPACE/.test-deps/queryu/graph_query.py" "$(consumer/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/"
           echo '<urn:A> <urn:narrower> <urn:B> .' > sample.nt

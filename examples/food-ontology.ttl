@@ -1,0 +1,8 @@
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix food: <urn:food:> .
+
+food:Food a owl:Class .
+food:Meat a owl:Class ; rdfs:subClassOf food:Food .
+food:ChickenBreast a owl:Class ; rdfs:subClassOf food:Meat .
+food:protein_g a owl:DatatypeProperty .
