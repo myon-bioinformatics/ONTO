@@ -8,7 +8,7 @@
 
 ## 役割
 
-- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。語彙検査とグラフ操作の正本はリポジトリ直下の [ontology.py](ontology.py) と [knowledgegraph.py](knowledgegraph.py) に置く。
+- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とRDF/SPARQLの交換**に専念し、正本は [ontology.py](ontology.py) に置く。**取得・ベクトル化・汎用グラフ操作は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** が正本。
 - 更新は末端（孫）のリポジトリから。ONTO はそれを集めてリンクする
 
 ## 紐付け先
@@ -17,7 +17,9 @@
 - [OnTautoLogy](https://github.com/myon-bioinformatics/OnTautoLogy) — 規則・同値性・反例・事例と判断の照合
 - [TaxOntOy](https://github.com/myon-bioinformatics/TaxOntOy) — Taxonomy × Ontology
 
-[Aoi の共有ツール配布](https://github.com/myon-bioinformatics/Aoi) に合わせ、共通処理はここでテストし、利用側は採用したコミットとファイルを固定します。
+[Aoi の共有ツール配布](https://github.com/myon-bioinformatics/Aoi) に合わせ、オントロジー固有の共通処理はここで検証し、利用側は採用したコミットとファイルを固定します。
+
+**移行中:** 既存の [knowledgegraph.py](knowledgegraph.py) と [mottainai.py](mottainai.py) は、まだ旧参照先（OnTautoLogy、TaxOntOy、TopOntoLogyなど）があるため暫定保持する。新しい汎用処理はONTOへ追加せず、[QueRyu #94](https://github.com/myon-bioinformatics/QueRyu/pull/94) に移した正本へ実装する。利用元の固定SHA・生成物を切り替えた後、旧ファイルを削除する。
 語彙やグラフ構造の変更は ONTO、論理的に成立する条件や反例の変更は OTL で扱います。
 
 ## パス解決の正本
@@ -40,7 +42,7 @@ import knowledgegraph
 
 Pages で Mermaid を描画するときは、ビルド時に `knowledgegraph.mermaid_renderer_js()` の戻り値を UTF-8 のモジュールとして一度書き出す。各画面はそのモジュールから `renderDiagram(id, source)` を import する。最初の描画時に固定版の Mermaid を CDN から読み込み、同じページの以後の描画でも使う。
 
-### 🧮 ノードを言葉で引く（ベクトル）
+### 🧮 ノードを言葉で引く（現在の正本はQueRyu）
 
 モデル無しでも、言葉からノードへ辿れるようにする小さな仕組みです。標準ライブラリだけで、Pyodide でも動きます。
 
@@ -53,10 +55,10 @@ knowledgegraph.search(index, "module not found")   # [(id, score), ...] 近い�
 - `pack_vector` / `unpack_vector`: 埋め込み（別の所で動かしたモデルのベクトル）を int8 の短い文字列にする。
 - `neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
 
-### 📐 数値ベクトル：食品成分などの量を比較する
+### 📐 数値ベクトル：食品成分などの量を比較する（現在の正本はQueRyu）
 
 食品成分の kcal・タンパク質・脂質・炭水化物は、文章の埋め込みモデルを使わず **数値ベクトルとして直接索引化**できる。
-取得・出典・原本の責務は Aoi 側、共通のベクトル索引とグラフ操作は ONTO 側に置く。
+取得・保存・検索・共通のベクトル索引とグラフ操作は QueRyu が担い、各原本の抽出や研究ごとの集計は入力側の責務とする。ONTOは語彙・制約とRDFの相互運用を担当する。
 既存の `neighbors` はコサイン類似度による意味ベクトル用。新しい `numeric_index` / `weighted_rms` / `numeric_search` は数値の大きさを残して比較する。
 正規化コサインだけでは 100 kcal と 200 kcal の違いが消えてしまうため、食品の量の比較にはこちらを使う。
 
@@ -139,9 +141,9 @@ JSON のノード・有向関係へ移す際の情報保持を Lean で証明し
 
 GIF は BrowserTestKit の `evidence_gif.py` で撮りました（受領票 [`docs/assets/graphs.json`](docs/assets/graphs.json)）。
 
-### Mottainai: audit expected links
+### 汎用リンク欠落検査（現在の正本はQueRyu）
 
-[`mottainai.py`](mottainai.py) checks the explicit
+[QueRyu `mottainai.py`](https://github.com/myon-bioinformatics/QueRyu/blob/main/mottainai.py) checks the explicit
 `expected_links` triples in a JSON graph without inferring what should be
 connected. Pipe a graph with `audit-links -`, or provide a separate JSON list
 with `--expected expected.json`. With both endpoints present, a missing direct
