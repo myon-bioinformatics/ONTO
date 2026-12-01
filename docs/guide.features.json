@@ -15,5 +15,25 @@
   },
   {
     "source": "knowledgegraph.py"
+  },
+  {
+    "source": "onto.py",
+    "cli": [
+      [
+        "--help"
+      ],
+      [
+        "focus",
+        "--help"
+      ],
+      [
+        "rotate",
+        "--help"
+      ],
+      [
+        "perturb",
+        "--help"
+      ]
+    ]
   }
 ]

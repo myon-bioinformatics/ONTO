@@ -19,7 +19,8 @@ class LexicalExchangeTests(unittest.TestCase):
         for literal in literals:
             graph.add((URIRef("urn:synthetic:subject"), URIRef("urn:synthetic:value"), literal))
         rows = ontology.statements(graph)
-        with patch.object(ontology, "arcade", return_value=rows):
+        with patch.object(ontology, "_query_engine") as engine:
+            engine.return_value.execute.return_value = rows
             restored = ontology.transfer("arcade", "synthetic-lexical")
         self.assertEqual(set(restored), set(graph))
         self.assertEqual(ontology.statements(restored), rows)
@@ -80,7 +81,8 @@ class LexicalExchangeTests(unittest.TestCase):
         graph.add((URIRef("urn:s"), URIRef("urn:p"),
                    Literal("01", datatype=XSD.integer, normalize=False)))
         rows = ontology.statements(graph)
-        with patch.object(ontology, "arcade", return_value=rows + rows):
+        with patch.object(ontology, "_query_engine") as engine:
+            engine.return_value.execute.return_value = rows + rows
             with self.assertRaisesRegex(ValueError, "Duplicate database relationship"):
                 ontology.transfer("arcade", "synthetic-lexical")
 
@@ -91,13 +93,15 @@ class LexicalExchangeTests(unittest.TestCase):
         ):
             with self.subTest(object_token=object_token):
                 rows = [{"subject": "<urn:s>", "predicate": "<urn:p>", "object": object_token}]
-                with patch.object(ontology, "arcade", return_value=rows):
+                with patch.object(ontology, "_query_engine") as engine:
+                    engine.return_value.execute.return_value = rows
                     with self.assertRaisesRegex(ValueError, "one RDF statement"):
                         ontology.transfer("arcade", "synthetic-lexical")
 
     def test_invalid_n3_is_not_accepted_as_a_literal(self):
         rows = [{"subject": "<urn:s>", "predicate": "<urn:p>", "object": '"unterminated'}]
-        with patch.object(ontology, "arcade", return_value=rows):
+        with patch.object(ontology, "_query_engine") as engine:
+            engine.return_value.execute.return_value = rows
             with self.assertRaisesRegex(ValueError, "Invalid stored RDF statement"):
                 ontology.transfer("arcade", "synthetic-lexical")
 

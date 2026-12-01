@@ -105,13 +105,14 @@ class RDFProjectionBridge(unittest.TestCase):
     def test_canonical_terms_survive_real_exchange_encoder_and_decoder(self):
         graph = self.graph()
         rows = ontology.statements(graph)
-        with patch.object(ontology, "arcade", return_value=rows) as transport:
+        with patch.object(ontology, "_query_engine") as engine:
+            engine.return_value.execute.return_value = rows
+            transport = engine.return_value.execute
             ontology.transfer("arcade", "synthetic-projection", graph)
             exported = ontology.transfer("arcade", "synthetic-projection")
         self.assertEqual(transport.call_count, 2)
-        self.assertEqual(transport.call_args_list[0].args[2],
-                         {"scope": "synthetic-projection", "rows": rows})
-        self.assertEqual(transport.call_args_list[1].args[2], {"scope": "synthetic-projection"})
+        self.assertEqual(transport.call_args_list[0].args, ("arcade", "synthetic-projection", rows))
+        self.assertEqual(transport.call_args_list[1].args, ("arcade", "synthetic-projection", None))
         self.assertEqual(set(exported), set(graph))
         self.assertEqual(ontology.graph_json(exported), ontology.graph_json(graph))
 
@@ -128,7 +129,8 @@ class RDFProjectionBridge(unittest.TestCase):
 
     def test_duplicate_database_relationship_is_rejected(self):
         rows = ontology.statements(self.graph())
-        with patch.object(ontology, "arcade", return_value=rows + rows[:1]):
+        with patch.object(ontology, "_query_engine") as engine:
+            engine.return_value.execute.return_value = rows + rows[:1]
             with self.assertRaisesRegex(ValueError, "Duplicate database relationship"):
                 ontology.transfer("arcade", "synthetic-projection")
 

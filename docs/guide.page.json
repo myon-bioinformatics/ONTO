@@ -2,7 +2,7 @@
   "schema": "pswb-page/1",
   "title": "🕸 ONTO 利用ガイド",
   "theme": "modern",
-  "description": "オントロジーに絡むリポジトリを紐付ける索引と、横断して使う Python API（語彙検査・オントロジー・RDF の出し入れ）。",
+  "description": "オントロジーの語彙検査と、取得を行わないグラフの構築・抽出・回転・マスク。Cypher/SPARQL取得はQueRyu。",
   "icon": "./icon.png",
   "favicon": "./favicon.png",
   "blocks": [
@@ -11,7 +11,7 @@
       "items": [
         "🕸 オントロジー",
         "📚 オントロジーの索引",
-        "🐍 ontology.py"
+        "🐍 ontology.py · knowledgegraph.py · onto.py"
       ]
     },
     {
@@ -114,6 +114,17 @@
                     {
                       "type": "output",
                       "text": "import knowledgegraph  # QueRyu の knowledgegraph.py\nknowledgegraph.graph_mermaid(graph, focus='A')\nknowledgegraph.topological_order(graph['edges'])\nknowledgegraph.relation_cycles(graph['edges'])"
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "✂️ グラフを切り出してマスク",
+                  "text": "値を取得しないグラフ操作。意図的な負例は元データを変更しません。",
+                  "blocks": [
+                    {
+                      "type": "output",
+                      "text": "python3 -S onto.py focus graph.json food:a --depth 2\npython3 -S onto.py mask graph.json --node food:a --key name\npython3 -S onto.py perturb graph.json --mode dangling-edge"
                     }
                   ]
                 }
