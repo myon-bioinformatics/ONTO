@@ -2,16 +2,16 @@
   "schema": "pswb-page/1",
   "title": "🕸 ONTO 利用ガイド",
   "theme": "modern",
-  "description": "オントロジーに絡むリポジトリを紐付ける索引と、横断して使う Python API（語彙検査・グラフ操作・RDF の出し入れ）。",
+  "description": "オントロジーに絡むリポジトリを紐付ける索引と、横断して使う Python API（語彙検査・オントロジー・RDF の出し入れ）。",
   "icon": "./icon.png",
   "favicon": "./favicon.png",
   "blocks": [
     {
       "type": "badges",
       "items": [
-        "🕸 ナレッジグラフ",
+        "🕸 オントロジー",
         "📚 オントロジーの索引",
-        "🐍 ontology.py · knowledgegraph.py"
+        "🐍 ontology.py"
       ]
     },
     {
@@ -43,17 +43,6 @@
                     {
                       "type": "output",
                       "text": "python -S onto_cli.py exchange --help"
-                    }
-                  ]
-                },
-                {
-                  "type": "card",
-                  "title": "🔍 証跡リンクを監査",
-                  "text": "根拠の節点はあるのに結ばれていない場合、原本が取得不能な場合、節点が未登録の場合を区別します。次の例はリポジトリのルートで標準ライブラリだけで動きます。指摘ありは終了コード 1、指摘なしは 0 です。",
-                  "blocks": [
-                    {
-                      "type": "output",
-                      "text": "python3 -S onto_cli.py audit-links examples/mottainai/evidence-links.json"
                     }
                   ]
                 },
@@ -119,12 +108,12 @@
                 },
                 {
                   "type": "card",
-                  "title": "🕸 図 · 🪜 順序 · 🔁 循環",
-                  "text": "Mermaid の図、親から子への順序、代表的な循環。",
+                  "title": "🕸 グラフ描画（QueRyu）",
+                  "text": "汎用グラフ描画・順序・循環はQueRyuの正本を利用します。",
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "import knowledgegraph\nknowledgegraph.graph_mermaid(graph, focus='A')\nknowledgegraph.topological_order(graph['edges'])\nknowledgegraph.relation_cycles(graph['edges'])"
+                      "text": "import knowledgegraph  # QueRyu の knowledgegraph.py\nknowledgegraph.graph_mermaid(graph, focus='A')\nknowledgegraph.topological_order(graph['edges'])\nknowledgegraph.relation_cycles(graph['edges'])"
                     }
                   ]
                 }
@@ -152,12 +141,6 @@
                         "run": true
                       },
                       {
-                        "id": "audit-links",
-                        "title": "🔍 証跡の欠落と正常経路を照合",
-                        "command": "python3 -S -m unittest discover -s tests -p 'test_link_gaps.py'",
-                        "run": true
-                      },
-                      {
                         "id": "help",
                         "title": "❓ ヘルプ",
                         "command": "python3 -S onto_cli.py --help",
@@ -175,8 +158,8 @@
           "blocks": [
             {
               "type": "card",
-              "title": "🕸 関係図 · 🪜 順序 · 🔁 循環",
-              "text": "knowledgegraph.py で分類を Mermaid の図にし、親から子への順序と代表的な循環を出します（PC 幅とスマホ幅）。",
+              "title": "🕸 グラフ描画（QueRyu）",
+              "text": "汎用グラフ描画・順序・循環はQueRyuの正本を利用します。",
               "blocks": [
                 {
                   "type": "image",
