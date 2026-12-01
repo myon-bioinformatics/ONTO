@@ -19,8 +19,61 @@
       "id": "guide",
       "tabs": [
         {
-          "label": "🧭 使い方",
+          "label": "🧩 機能一覧",
           "blocks": [
+            {
+              "type": "section",
+              "title": "📥 取得",
+              "blocks": [
+                {
+                  "type": "output",
+                  "text": "git clone https://github.com/myon-bioinformatics/ONTO.git\ncd ONTO"
+                }
+              ]
+            },
+            {
+              "type": "section",
+              "title": "▶️ 実行",
+              "blocks": [
+                {
+                  "type": "card",
+                  "title": "🔁 RDF の出し入れ",
+                  "text": "RDF を読み込み・書き出し・問い合わせます。実際の交換操作には checkout から uv pip install '.[exchange]' で追加依存を入れます。",
+                  "blocks": [
+                    {
+                      "type": "output",
+                      "text": "python -S onto_cli.py exchange --help"
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "🔍 証跡リンクを監査",
+                  "text": "根拠の節点はあるのに結ばれていない場合、原本が取得不能な場合、節点が未登録の場合を区別します。次の例はリポジトリのルートで標準ライブラリだけで動きます。指摘ありは終了コード 1、指摘なしは 0 です。",
+                  "blocks": [
+                    {
+                      "type": "output",
+                      "text": "python3 -S onto_cli.py audit-links examples/mottainai/evidence-links.json"
+                    }
+                  ]
+                },
+                {
+                  "type": "card",
+                  "title": "🧮 OnTautoLogy を呼ぶ",
+                  "text": "uv が必要です。固定した版の OTL の CLI を呼びます。初回は取得が必要です。現在の固定先は versions で確認できます。",
+                  "blocks": [
+                    {
+                      "type": "output",
+                      "text": "python -S onto_cli.py otl --help\npython -S onto_cli.py versions"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "この一覧は ONTO の実装から生成します。otl の先にあるコマンドは ONTO の機能として重複掲載せず、OnTautoLogy 側のガイドを参照してください。"
+                }
+              ]
+            },
             {
               "type": "image",
               "src": "./overview.jpg",
@@ -76,54 +129,6 @@
                   ]
                 }
               ]
-            },
-            {
-              "type": "section",
-              "title": "▶️ CLI",
-              "blocks": [
-                {
-                  "type": "card",
-                  "title": "🔁 RDF の出し入れ",
-                  "text": "RDF を読み込み・書き出し・問い合わせます。実際の交換操作には checkout から uv pip install '.[exchange]' で追加依存を入れます。",
-                  "blocks": [
-                    {
-                      "type": "output",
-                      "text": "python -S onto_cli.py exchange --help"
-                    }
-                  ]
-                },
-                {
-                  "type": "card",
-                  "title": "🔍 証跡リンクを監査",
-                  "text": "根拠の節点はあるのに結ばれていない場合、原本が取得不能な場合、節点が未登録の場合を区別します。次の例はリポジトリのルートで標準ライブラリだけで動きます。指摘ありは終了コード 1、指摘なしは 0 です。",
-                  "blocks": [
-                    {
-                      "type": "output",
-                      "text": "python3 -S onto_cli.py audit-links examples/mottainai/evidence-links.json"
-                    }
-                  ]
-                },
-                {
-                  "type": "card",
-                  "title": "🧮 OnTautoLogy を呼ぶ",
-                  "text": "uv が必要です。固定した版の OTL の CLI を呼びます。初回は取得が必要です。現在の固定先は versions で確認できます。",
-                  "blocks": [
-                    {
-                      "type": "output",
-                      "text": "python -S onto_cli.py otl --help\npython -S onto_cli.py versions"
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "label": "📚 機能全一覧",
-          "blocks": [
-            {
-              "type": "text",
-              "text": "この一覧は ONTO の実装から生成します。otl の先にあるコマンドは ONTO の機能として重複掲載せず、OnTautoLogy 側のガイドを参照してください。"
             }
           ]
         },
