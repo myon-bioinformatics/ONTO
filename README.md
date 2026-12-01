@@ -40,6 +40,19 @@ import knowledgegraph
 
 Pages で Mermaid を描画するときは、ビルド時に `knowledgegraph.mermaid_renderer_js()` の戻り値を UTF-8 のモジュールとして一度書き出す。各画面はそのモジュールから `renderDiagram(id, source)` を import する。最初の描画時に固定版の Mermaid を CDN から読み込み、同じページの以後の描画でも使う。
 
+### 🧮 ノードを言葉で引く（ベクトル）
+
+モデル無しでも、言葉からノードへ辿れるようにする小さな仕組みです。標準ライブラリだけで、Pyodide でも動きます。
+
+```python
+index = knowledgegraph.vector_index({"ImportError": "ImportError cannot import name インポートできない", ...})
+knowledgegraph.search(index, "module not found")   # [(id, score), ...] 近い順
+```
+
+- `vector_index`: 文字 n-gram の TF-IDF。`ModuleNotFoundError` は module・not・found・error にも分けるので、部分の言葉でも当たる。結果はそのまま JSON にでき、作るのは 1 回（ビルド時）、読むのはどこでも。
+- `pack_vector` / `unpack_vector`: 埋め込み（別の所で動かしたモデルのベクトル）を int8 の短い文字列にする。
+- `neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
+
 ## RDF・プロパティグラフの入出力
 
 [ontology.py](ontology.py) は RDF の読み込み、SPARQL 照会、Neo4j・ArcadeDB への入出力を担当します。
