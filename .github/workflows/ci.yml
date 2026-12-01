@@ -22,6 +22,13 @@ jobs:
         python: ['3.x']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Query-language implementation is owned by QueRyu, not ONTO. Pin the reviewed adoption SHA.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: myon-bioinformatics/QueRyu
+          ref: a055ae743451275944117d00fa9d1218bfc7d133 # merged PR #96
+          path: .test-deps/queryu
+          persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.9"
@@ -42,6 +49,8 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[exchange]"
+          # Isolated (-I) consumer cannot see PYTHONPATH. Install only the pinned single-file query module.
+          cp "$GITHUB_WORKSPACE/.test-deps/queryu/graph_query.py" "$(consumer/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/"
           echo '<urn:A> <urn:narrower> <urn:B> .' > sample.nt
           consumer/bin/python -I -m ontology query sample.nt 'SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }' > direct-answer.json
           consumer/bin/onto exchange query sample.nt 'SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }' > answer.json
