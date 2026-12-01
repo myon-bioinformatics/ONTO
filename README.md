@@ -8,7 +8,7 @@
 
 ## 役割
 
-- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とRDF/SPARQLの交換**に専念し、正本は [ontology.py](ontology.py) に置く。**取得・ベクトル化・汎用グラフ操作は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** が正本。
+- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とグラフそのものの操作**に専念し、正本は [ontology.py](ontology.py) と [knowledgegraph.py](knowledgegraph.py) に置く。**Cypher/SPARQLの生成・発行・データ取得は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** に委譲する。
 - 更新は末端（孫）のリポジトリから。ONTO はそれを集めてリンクする
 
 ## 紐付け先
@@ -19,7 +19,7 @@
 
 [Aoi の共有ツール配布](https://github.com/myon-bioinformatics/Aoi) に合わせ、オントロジー固有の共通処理はここで検証し、利用側は採用したコミットとファイルを固定します。
 
-**移行中:** 既存の [knowledgegraph.py](knowledgegraph.py) は、まだ旧参照先（OnTautoLogy、TaxOntOy、TopOntoLogyなど）があるため暫定保持する。新しい汎用処理はONTOへ追加せず、[QueRyu #94](https://github.com/myon-bioinformatics/QueRyu/pull/94) に移した正本へ実装する。利用元の固定SHA・生成物を切り替えた後、旧ファイルを削除する。
+汎用リンク欠落監査は[親リポジトリのtools/mottainai.py](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/tools/mottainai.py)へ集約済み。グラフ操作にはクエリ言語や取得クライアントを持ち込まない。
 語彙やグラフ構造の変更は ONTO、論理的に成立する条件や反例の変更は OTL で扱います。
 
 ## パス解決の正本
@@ -42,7 +42,7 @@ import knowledgegraph
 
 Pages で Mermaid を描画するときは、ビルド時に `knowledgegraph.mermaid_renderer_js()` の戻り値を UTF-8 のモジュールとして一度書き出す。各画面はそのモジュールから `renderDiagram(id, source)` を import する。最初の描画時に固定版の Mermaid を CDN から読み込み、同じページの以後の描画でも使う。
 
-### 🧮 ノードを言葉で引く（現在の正本はQueRyu）
+### 🧮 ノードを言葉で引く（グラフ付随のベクトル索引）
 
 モデル無しでも、言葉からノードへ辿れるようにする小さな仕組みです。標準ライブラリだけで、Pyodide でも動きます。
 
@@ -55,10 +55,10 @@ knowledgegraph.search(index, "module not found")   # [(id, score), ...] 近い�
 - `pack_vector` / `unpack_vector`: 埋め込み（別の所で動かしたモデルのベクトル）を int8 の短い文字列にする。
 - `neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
 
-### 📐 数値ベクトル：食品成分などの量を比較する（現在の正本はQueRyu）
+### 📐 数値ベクトル：食品成分などの量を比較する
 
 食品成分の kcal・タンパク質・脂質・炭水化物は、文章の埋め込みモデルを使わず **数値ベクトルとして直接索引化**できる。
-取得・保存・検索・共通のベクトル索引とグラフ操作は QueRyu が担い、各原本の抽出や研究ごとの集計は入力側の責務とする。ONTOは語彙・制約とRDFの相互運用を担当する。
+数値ベクトルの索引・距離やグラフとの関係付けはここで扱う。QueRyuは原データ取得とCypher/SPARQLの問い合わせ実行、ONTOはグラフの加工・オントロジーの語彙やRDFの相互運用を担当する。
 既存の `neighbors` はコサイン類似度による意味ベクトル用。新しい `numeric_index` / `weighted_rms` / `numeric_search` は数値の大きさを残して比較する。
 正規化コサインだけでは 100 kcal と 200 kcal の違いが消えてしまうため、食品の量の比較にはこちらを使う。
 
@@ -80,9 +80,44 @@ hits = knowledgegraph.numeric_search(
 未測定・微量・推定値は事実値とは別に入力側の方針で扱い、未測定をゼロ補完しない。
 比較条件・重み・尺度・出典SHAを記録して初めて `SIMILAR_TO` 関係としてグラフに足す。近さだけでは同一性や食品の推奨を意味しない。
 
+## 🕸 グラフの作成・抽出・回転・マスク・負例
+
+[knowledgegraph.py](knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
+`nodes`/`edges` JSON を生成・絞り込み・回転・部分マスク・意図的な欠陥注入に利用できます。
+関係の向きと描画の回転は異なり、`rotate_graph` は配置座標を回すだけで辺を逆転させません。
+操作は入力を変更せずコピーを返し、`perturb_graph` はCIの負例を明示的に作るためのものです。
+主語述語の論理的妥当性は別途 `ontology.py` とOnTautoLogyで検証します。
+
+```sh
+python -S onto.py build graph.json
+python -S onto.py focus graph.json food:11288 --depth 2 --direction out
+python -S onto.py slice graph.json --seed food:a --seed food:b --relation SIMILAR_TO
+python -S onto.py rotate positioned-graph.json --quarter-turns 1
+python -S onto.py mask graph.json --node food:a --key name
+python -S onto.py perturb graph.json --mode dangling-edge
+python -S onto.py mermaid graph.json --focus food:a
+# pipから入れた場合：onto graph focus graph.json food:a
+```
+
+## 🔎 クエリ言語の実行はQueRyu
+
+ONTОの `ontology.py` はRDFの型・語彙・N3字句の読み書きを担当します。
+Cypherの生成、Neo4j・ArcadeDBへの送受信、SPARQL SELECTの実行は
+[QueRyuのgraph_query.py](https://github.com/myon-bioinformatics/QueRyu/blob/main/graph_query.py)に委譲します。
+`ontology.transfer()` と `onto exchange` はRDF境界の入口として維持し、クエリ処理が必要なときだけQueRyuが必要です。
+
+```sh
+# 両方のチェックアウトがある場合（QueRyuのgraph_queryを明示）
+PYTHONPATH=../QueRyu python -S onto_cli.py exchange --help
+PYTHONPATH=../QueRyu python -S -m ontology query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'
+python -S ../QueRyu/graph_query.py read trial
+```
+
+通常のグラフ作成・変形の `python -S onto.py` にはQueRyu・rdflib・Neo4jは不要です。
+
 ## RDF・プロパティグラフの入出力
 
-[ontology.py](ontology.py) は RDF の読み込み、SPARQL 照会、Neo4j・ArcadeDB への入出力を担当します。
+[ontology.py](ontology.py) はRDF字句を読み込み、エンコード・デコードを担当します。Cypher/SPARQLの生成・実行とDB送受信はQueRyuが担当します。
 `uv pip install '.[exchange]'` で追加できます。保存済み RDF の照会は DB を起動せずに実行できます。
 
 ```sh
@@ -143,4 +178,4 @@ GIF は BrowserTestKit の `evidence_gif.py` で撮りました（受領票 [`do
 
 ### 汎用リンク欠落検査
 
-一般的な有向リンク欠落の検査・CLI・テストは、[QueRyuのmottainai.py](https://github.com/myon-bioinformatics/QueRyu/blob/main/mottainai.py) に移管しました。ONTOのCLIからは削除し、オントロジー固有の制約・RDF処理を提供します。
+一般的な有向リンク欠落の検査・CLI・テストは、[親リポジトリのtools/mottainai.py](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/tools/mottainai.py) に移管しました。ONTOのCLIからは削除し、オントロジー固有の制約・RDF処理を提供します。

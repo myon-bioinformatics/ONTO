@@ -15,7 +15,7 @@ from _cli import run_cli
 
 class Launcher(unittest.TestCase):
     def test_help_and_versions_do_not_load_rdf_or_uv(self):
-        for args, name in [([], "onto"), (["--help"], "onto"), (["exchange", "--help"], "onto exchange")]:
+        for args, name in [([], "onto"), (["--help"], "onto"), (["exchange", "--help"], "onto exchange"), (["graph", "--help"], "onto.py")]:
             result = run_cli(Path(__file__).resolve().parents[1] / "onto_cli.py", *args, python_options=("-S",))
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"usage: {name}", result.stdout)

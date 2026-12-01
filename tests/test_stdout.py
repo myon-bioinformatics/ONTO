@@ -29,8 +29,10 @@ class ExportStreams(unittest.TestCase):
     def test_turtle_stdin_for_query_and_import(self):
         raw = '<urn:a> <urn:p> "日本語"@ja .'.encode()
         output = StringIO()
-        with patch("sys.stdin", TextIOWrapper(BytesIO(raw))), redirect_stdout(output):
-            self.assertEqual(exchange.main(["query", "-", "SELECT ?x WHERE { <urn:a> <urn:p> ?x }"]), 0)
+        with patch.object(exchange, "_query_engine") as query_engine:
+            query_engine.return_value.sparql_select.side_effect = lambda graph, text: graph.query(text).serialize(format="json").decode()
+            with patch("sys.stdin", TextIOWrapper(BytesIO(raw))), redirect_stdout(output):
+                self.assertEqual(exchange.main(["query", "-", "SELECT ?x WHERE { <urn:a> <urn:p> ?x }"]), 0)
         value = json.loads(output.getvalue())["results"]["bindings"][0]["x"]
         self.assertEqual((value["value"], value["xml:lang"]), ("日本語", "ja"))
         with patch("sys.stdin", TextIOWrapper(BytesIO(raw))), patch.object(exchange, "transfer") as send:
@@ -40,8 +42,10 @@ class ExportStreams(unittest.TestCase):
     def test_empty_turtle_stdin_is_a_valid_empty_graph(self):
         query = ["query", "-", "SELECT ?x WHERE { <urn:a> <urn:p> ?x }"]
         output = StringIO()
-        with patch("sys.stdin", TextIOWrapper(BytesIO(b""))), redirect_stdout(output):
-            self.assertEqual(exchange.main(query), 0)
+        with patch.object(exchange, "_query_engine") as query_engine:
+            query_engine.return_value.sparql_select.side_effect = lambda graph, text: graph.query(text).serialize(format="json").decode()
+            with patch("sys.stdin", TextIOWrapper(BytesIO(b""))), redirect_stdout(output):
+                self.assertEqual(exchange.main(query), 0)
         self.assertEqual(json.loads(output.getvalue())["results"]["bindings"], [])
         with patch("sys.stdin", TextIOWrapper(BytesIO(b""))), patch.object(exchange, "transfer") as send:
             self.assertEqual(exchange.main(["import", "neo4j", "demo", "-"]), 0)

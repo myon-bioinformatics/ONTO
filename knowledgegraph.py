@@ -285,3 +285,179 @@ def numeric_search(index, query, *, k=5, weights=None, scales=None, active=None,
     scored = ((weighted_rms(query, vector, weights=weights, scales=scales, active=active), key)
               for key, vector in index["docs"].items() if key not in excluded)
     return [(key, score) for score, key in heapq.nsmallest(k, scored)]
+
+
+# A graph is data: building, slicing, rotating its layout, masking and negative
+# perturbations are graph operations, not database queries or network fetches.
+def _graph_copy(graph):
+    from copy import deepcopy
+
+    if not isinstance(graph, dict) or not isinstance(graph.get("nodes"), list) or not isinstance(graph.get("edges"), list):
+        raise ValueError("graph requires nodes and edges arrays")
+    nodes = graph["nodes"]
+    edges = graph["edges"]
+    if any(not isinstance(n, dict) or not isinstance(n.get("id"), str) or not n["id"] for n in nodes):
+        raise ValueError("each node needs a nonempty string id")
+    ids = [n["id"] for n in nodes]
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate node id")
+    if any(not isinstance(e, dict) or
+           any(not isinstance(e.get(field), str) or not e[field] for field in ("source", "target"))
+           for e in edges):
+        raise ValueError("each edge needs string source and target")
+    return deepcopy(graph)
+
+
+def build_graph(nodes, edges, *, schema=None):
+    """Construct an isolated JSON graph; do not infer ontology facts or mutate input."""
+    graph = _graph_copy({"nodes": nodes, "edges": edges})
+    ids = {node["id"] for node in graph["nodes"]}
+    if any(edge["source"] not in ids or edge["target"] not in ids for edge in graph["edges"]):
+        raise ValueError("build_graph does not accept dangling edges")
+    if schema is not None:
+        if not isinstance(schema, str) or not schema:
+            raise ValueError("schema must be a nonempty string")
+        graph["schema"] = schema
+    return graph
+
+
+def slice_graph(graph, seeds, *, depth=1, direction="both", relations=None):
+    """Induced subgraph around seed node IDs, with bounded directed expansion.
+
+    depth=0 keeps only the seeds. direction=out/in/both controls traversal, not
+    the orientation of the edges retained in the result. No new edges are inferred.
+    """
+    data = _graph_copy(graph)
+    if isinstance(seeds, str):
+        seeds = [seeds]
+    if not isinstance(seeds, (list, tuple, set, frozenset)) or not seeds:
+        raise ValueError("seeds must be one or more node ids")
+    if isinstance(depth, bool) or not isinstance(depth, int) or depth < 0:
+        raise ValueError("depth must be a nonnegative integer")
+    if direction not in ("both", "in", "out"):
+        raise ValueError("direction must be one of both, in, out")
+    nodes = {node["id"] for node in data["nodes"]}
+    selected = set(seeds)
+    if not selected <= nodes:
+        raise ValueError("unknown seed node: " + ", ".join(sorted(map(str, selected - nodes))))
+    if relations is not None:
+        if isinstance(relations, str):
+            relations = [relations]
+        relations = set(relations)
+        if not all(isinstance(item, str) and item for item in relations):
+            raise ValueError("relations must contain nonempty strings")
+    reached = set(selected)
+    frontier = selected
+    for _ in range(depth):
+        near = set()
+        for edge in data["edges"]:
+            label = edge.get("kind", edge.get("relation"))
+            if relations is not None and label not in relations:
+                continue
+            if direction in ("both", "out") and edge["source"] in frontier:
+                near.add(edge["target"])
+            if direction in ("both", "in") and edge["target"] in frontier:
+                near.add(edge["source"])
+        frontier = (near & nodes) - reached
+        reached.update(frontier)
+        if not frontier:
+            break
+    data["nodes"] = [node for node in data["nodes"] if node["id"] in reached]
+    data["edges"] = [
+        edge for edge in data["edges"]
+        if edge["source"] in reached and edge["target"] in reached and
+        (relations is None or edge.get("kind", edge.get("relation")) in relations)
+    ]
+    return data
+
+
+def mask_graph(graph, *, node_ids=None, keys=("name", "label"), replacement="[MASKED]"):
+    """Hide selected node fields without changing identities or edges.
+
+    Fields in the nested properties mapping are masked too. The mask is a copy;
+    it never modifies the caller's graph or silently removes graph relationships.
+    """
+    data = _graph_copy(graph)
+    if node_ids is None:
+        selected = {n["id"] for n in data["nodes"]}
+    else:
+        selected = {node_ids} if isinstance(node_ids, str) else set(node_ids)
+    known = {n["id"] for n in data["nodes"]}
+    if not selected <= known:
+        raise ValueError("unknown masked node: " + ", ".join(sorted(map(str, selected - known))))
+    if isinstance(keys, str):
+        keys = (keys,)
+    if not isinstance(keys, (tuple, list, set, frozenset)) or not keys or any(
+        not isinstance(key, str) or not key or key in {"id", "source", "target"} for key in keys
+    ):
+        raise ValueError("mask keys must be nonempty and must not include node ids or edge endpoints")
+    for node in data["nodes"]:
+        if node["id"] not in selected:
+            continue
+        for key in keys:
+            if key in node:
+                node[key] = replacement
+            if isinstance(node.get("properties"), dict) and key in node["properties"]:
+                node["properties"][key] = replacement
+    return data
+
+
+def rotate_graph(graph, *, quarter_turns=1, center=(0, 0)):
+    """Rotate positioned node layouts by multiples of 90 degrees, never edges.
+
+    Accepts node x/y or node.position.x/y. This is a visual layout operation,
+    not a semantic reversal of predicates.
+    """
+    import math
+
+    data = _graph_copy(graph)
+    if isinstance(quarter_turns, bool) or not isinstance(quarter_turns, int):
+        raise ValueError("quarter_turns must be an integer")
+    if not isinstance(center, (tuple, list)) or len(center) != 2 or any(
+        isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in center
+    ):
+        raise ValueError("center must be a pair of finite numbers")
+    changed = False
+    for node in data["nodes"]:
+        location = node.get("position")
+        location = location if isinstance(location, dict) else node
+        if "x" not in location and "y" not in location:
+            continue
+        x, y = location.get("x"), location.get("y")
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (x, y)):
+            raise ValueError("position must contain finite x and y")
+        x -= center[0]
+        y -= center[1]
+        for _ in range(quarter_turns % 4):
+            x, y = -y, x
+        location["x"], location["y"] = x + center[0], y + center[1]
+        changed = True
+    if not changed:
+        raise ValueError("graph has no positioned nodes to rotate")
+    return data
+
+
+def perturb_graph(graph, *, mode="remove-edge", edge_index=0):
+    """Deterministic adversarial graph test fixture, never a claim about reality.
+
+    remove-edge: simulate missing evidence.
+    reverse-edge: test direction-sensitive reasoning.
+    dangling-edge: remove the target node while deliberately retaining its edge.
+    """
+    data = _graph_copy(graph)
+    if mode not in ("remove-edge", "reverse-edge", "dangling-edge"):
+        raise ValueError("unknown graph perturbation")
+    if isinstance(edge_index, bool) or not isinstance(edge_index, int) or not 0 <= edge_index < len(data["edges"]):
+        raise ValueError("edge_index out of range")
+    if mode == "remove-edge":
+        data["edges"].pop(edge_index)
+    elif mode == "reverse-edge":
+        edge = data["edges"][edge_index]
+        edge["source"], edge["target"] = edge["target"], edge["source"]
+    else:
+        target = data["edges"][edge_index]["target"]
+        data["nodes"] = [node for node in data["nodes"] if node["id"] != target]
+    return data
+
+
+__all__ += ["build_graph", "slice_graph", "mask_graph", "rotate_graph", "perturb_graph"]

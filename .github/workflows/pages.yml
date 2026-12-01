@@ -10,6 +10,7 @@ on:
       - "docs/guide.page.json"
       - "docs/guide.features.json"
       - "onto_cli.py"
+      - "onto.py"
       - "ontology.py"
       - "knowledgegraph.py"
       - "tests/test_link_gaps.py"

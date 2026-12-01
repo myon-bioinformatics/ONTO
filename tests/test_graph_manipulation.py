@@ -1,0 +1,104 @@
+"""Builder, focus/slice, visual rotation, masking and adversarial graph regression."""
+import json
+import subprocess
+import sys
+import unittest
+from copy import deepcopy
+from pathlib import Path
+
+import knowledgegraph as kg
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class GraphManipulation(unittest.TestCase):
+    def setUp(self):
+        self.graph = {
+            "schema": "test/1",
+            "nodes": [
+                {"id": "A", "name": "Alice", "x": 1, "y": 0, "properties": {"name": "private A"}},
+                {"id": "B", "name": "Bob", "position": {"x": 0, "y": 1}},
+                {"id": "C", "name": "Carol", "x": -1, "y": 0},
+                {"id": "D", "name": "Dan", "x": 5, "y": 5}
+            ],
+            "edges": [
+                {"source": "A", "relation": "contains", "target": "B"},
+                {"source": "B", "relation": "depends", "target": "C"},
+                {"source": "C", "relation": "depends", "target": "A"}
+            ]
+        }
+        self.original = deepcopy(self.graph)
+
+    def tearDown(self):
+        self.assertEqual(self.graph, self.original, "operations must never mutate input")
+
+    def test_build_and_validation(self):
+        data = kg.build_graph(self.graph["nodes"], self.graph["edges"], schema="test/1")
+        self.assertEqual(data, self.graph)
+        data["nodes"][0]["name"] = "changed"
+        self.assertEqual(self.graph["nodes"][0]["name"], "Alice")
+        with self.assertRaisesRegex(ValueError, "duplicate node"):
+            kg.build_graph([{"id": "A"}, {"id": "A"}], [])
+        with self.assertRaisesRegex(ValueError, "dangling"):
+            kg.build_graph([{"id": "A"}], [{"source": "A", "target": "absent"}])
+
+    def test_focus_out_in_and_relation_filter(self):
+        self.assertEqual([n["id"] for n in kg.slice_graph(self.graph, "A", depth=0)["nodes"]], ["A"])
+        self.assertEqual([n["id"] for n in kg.slice_graph(self.graph, "A", depth=1, direction="out")["nodes"]], ["A", "B"])
+        self.assertEqual([n["id"] for n in kg.slice_graph(self.graph, "A", depth=1, direction="in")["nodes"]], ["A", "C"])
+        self.assertEqual([n["id"] for n in kg.slice_graph(self.graph, "A", depth=2, direction="out")["nodes"]], ["A", "B", "C"])
+        limited = kg.slice_graph(self.graph, ["A"], depth=2, relations=["contains"])
+        self.assertEqual(len(limited["edges"]), 1)
+        self.assertEqual(limited["schema"], "test/1")
+        for invalid in (-1, True):
+            with self.assertRaises(ValueError):
+                kg.slice_graph(self.graph, "A", depth=invalid)
+        with self.assertRaisesRegex(ValueError, "unknown seed"):
+            kg.slice_graph(self.graph, "absent")
+
+    def test_mask_preserves_identity_and_edges(self):
+        result = kg.mask_graph(self.graph, node_ids=["A"], keys=["name"], replacement="***")
+        self.assertEqual(result["nodes"][0]["name"], "***")
+        self.assertEqual(result["nodes"][0]["properties"]["name"], "***")
+        self.assertEqual(result["nodes"][1]["name"], "Bob")
+        self.assertEqual(result["edges"], self.graph["edges"])
+        with self.assertRaises(ValueError):
+            kg.mask_graph(self.graph, keys=["id"])
+        with self.assertRaises(ValueError):
+            kg.mask_graph(self.graph, node_ids=["missing"])
+
+    def test_visual_rotation_preserves_semantics(self):
+        result = kg.rotate_graph(self.graph)
+        self.assertEqual([result["nodes"][0][k] for k in ("x", "y")], [0, 1])
+        self.assertEqual(result["nodes"][1]["position"], {"x": -1, "y": 0})
+        self.assertEqual(result["edges"], self.graph["edges"])
+        restored = kg.rotate_graph(result, quarter_turns=3)
+        self.assertEqual(restored, self.graph)
+        with self.assertRaises(ValueError):
+            kg.rotate_graph({"nodes": [{"id": "A"}], "edges": []})
+        with self.assertRaises(ValueError):
+            kg.rotate_graph(self.graph, quarter_turns=True)
+
+    def test_perturbations_support_negative_tests(self):
+        removed = kg.perturb_graph(self.graph, mode="remove-edge")
+        self.assertEqual(len(removed["edges"]), 2)
+        reversed_graph = kg.perturb_graph(self.graph, mode="reverse-edge", edge_index=0)
+        self.assertEqual((reversed_graph["edges"][0]["source"], reversed_graph["edges"][0]["target"]), ("B", "A"))
+        dangling = kg.perturb_graph(self.graph, mode="dangling-edge", edge_index=0)
+        self.assertNotIn("B", [n["id"] for n in dangling["nodes"]])
+        self.assertIn("B", [e["target"] for e in dangling["edges"]])
+        with self.assertRaises(ValueError):
+            kg.perturb_graph(self.graph, edge_index=99)
+
+    def test_cli_stdin_and_error(self):
+        command = [sys.executable, "-S", str(ROOT / "onto.py"), "focus", "-", "A", "--depth", "1", "--direction", "out"]
+        hit = subprocess.run(command, input=json.dumps(self.graph), text=True, capture_output=True)
+        self.assertEqual(hit.returncode, 0, hit.stderr)
+        self.assertEqual([n["id"] for n in json.loads(hit.stdout)["nodes"]], ["A", "B"])
+        failure = subprocess.run([*command[:-4], "absent"], input=json.dumps(self.graph), text=True, capture_output=True)
+        self.assertEqual(failure.returncode, 2)
+        self.assertEqual(failure.stdout, "")
+
+
+if __name__ == "__main__":
+    unittest.main()
