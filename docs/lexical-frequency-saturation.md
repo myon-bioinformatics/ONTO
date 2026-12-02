@@ -70,3 +70,36 @@ continues to own query acquisition, explicit ID handling, result semantics
 and abstention policy. The QueRyu SVD float/binary implementations remain
 untouched. A future migration requires independent negative examples and
 all consumer paths to pass.
+
+## Pinned Python 3.15 results — 2026-12-02
+
+The fixed 145 Aoi records and the original QueRyu 35 questions were measured
+in the [PR CI run](https://github.com/myon-bioinformatics/ONTO/actions/runs/46795659044);
+the full per-question ranks, sizes and timings are in the
+[JSON evidence artifact](https://github.com/myon-bioinformatics/ONTO/actions/runs/46795659044/artifacts/15564192671).
+
+The measurements below are **medians from one CI host**, using five index builds
+and five repeated passes over all 35 queries. They exclude source parsing, CLI
+startup and JSON serialization. The complete index sizes use compact UTF-8
+JSON (`ensure_ascii=False`, compact separators), including profile metadata.
+
+| Index profile | Top-1/14 | Top-5/14 | E25 | Build median | Query median | JSON bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ONTO unchanged default: keep=48, 2/3-grams | 8 | 13 | absent | 30.18 ms | 0.4725 ms | 163,584 |
+| QueRyu existing opt-in: keep=128, 2-grams | 11 | 14 | #2 | 21.10 ms | 0.8409 ms | 208,016 |
+| Saturated keep=48, 2/3-grams, doc_tf_cap=1 | 9 | 14 | #1 | 31.00 ms | 0.4678 ms | 173,028 |
+| **Saturated keep=48, 2-grams, doc_tf_cap=1** | **12** | **14** | **#1** | **19.45 ms** | **0.4915 ms** | **130,890** |
+| Saturated keep=48, 2-grams, doc_tf_cap=2 | 11 | 14 | #2 | 19.27 ms | 0.5032 ms | 129,561 |
+
+The fully measured capped-bigram index is **37.1% smaller** than the existing
+uncapped `keep=128` bigram candidate, with a **41.6% shorter query median**
+on this run. Other existing Top-5 hits are retained. All seven out-of-scope
+questions are still evaluated separately: **six** return lexically overlapping
+candidates even though they are not confirmed answers; an empty query and a
+deliberately unmatched emoji probe produce no candidates.
+
+**Decision:** enable the generic option in ONTO but **leave all defaults and
+QueRyu's existing opt-in configuration unchanged**. Although the fixed
+35-question corpus passes, it informed the design and cannot establish
+unbiased effectiveness. Missing-target and abstention testing must precede
+any downstream migration. The optional metadata is not a threshold.
