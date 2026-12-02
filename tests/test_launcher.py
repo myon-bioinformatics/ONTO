@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -33,6 +34,29 @@ class Launcher(unittest.TestCase):
         with patch("ontology.main", side_effect=run), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(onto_cli.main(["exchange", *args]), 7)
         self.assertEqual(json.loads(out.getvalue()), {"nodes": [], "rels": []})
+
+    def test_query_engine_uses_only_the_canonical_package(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "graph_query.py").write_text("raise AssertionError('legacy module loaded')\n")
+            package = root / "queryulib"
+            package.mkdir()
+            (package / "__init__.py").write_text("")
+            env = {**os.environ, "PYTHONPATH": os.pathsep.join((folder, str(Path(__file__).resolve().parents[1])))}
+            script = "import ontology; ontology._query_engine()"
+            missing = subprocess.run([sys.executable, "-S", "-c", script], cwd=folder, env=env,
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("requires QueRyu queryulib.graph_query", missing.stderr)
+            self.assertNotIn("legacy module loaded", missing.stderr)
+            (package / "graph_query.py").write_text("MARKER = True\n")
+            result = subprocess.run(
+                [sys.executable, "-S", "-c",
+                 "import sys, ontology; engine = ontology._query_engine(); "
+                 "assert engine.__name__ == 'queryulib.graph_query' and engine.MARKER; "
+                 "assert 'graph_query' not in sys.modules"],
+                cwd=folder, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_exact_child_dispatch_inherits_offline_and_streams(self):
         pin = "git+https://github.com/myon-bioinformatics/OnTautoLogy.git@2c0d12bdcb80258c261bf13849728b9a6891bde3"
