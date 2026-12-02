@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import ontology
-import shacl
+from ontolib import shacl
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,7 +27,7 @@ class OptionalDependency(unittest.TestCase):
     def test_core_does_not_require_pyshacl(self):
         completed = subprocess.run(
             [sys.executable, "-S", "-c",
-             "import ontology,knowledgegraph,shacl; print(ontology.classes({'x':(['A'],'B')}))"],
+             "import ontology,knowledgegraph; from ontolib import shacl; print(ontology.classes({'x':(['A'],'B')}))"],
             cwd=ROOT, capture_output=True, text=True,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
