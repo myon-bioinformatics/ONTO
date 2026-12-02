@@ -41,7 +41,7 @@ def _sha(root: Path) -> str:
 
 def _fixture_sha(path: Path, cwd: Path) -> str:
     return subprocess.check_output(
-        ["git", "hash-object", str(path)], cwd=cwd, text=True
+        ["git", "hash-object", str(path.resolve())], cwd=cwd, text=True
     ).strip()
 
 
