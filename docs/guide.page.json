@@ -38,7 +38,7 @@
                 {
                   "type": "card",
                   "title": "🔁 RDF の出し入れ",
-                  "text": "RDF を読み込み・書き出し・問い合わせます。実際の交換操作には checkout から uv pip install '.[exchange]' で追加依存を入れます。",
+                  "text": "RDF を読み込み・書き出し・問い合わせます。実際の交換操作には checkout から uv pip install '.[exchange]' で追加依存を入れます。 この例は --help で入出力の指定方法を読む段階です。実際に往復を試すときは、小さな練習用グラフを別ファイルに出し、読み戻した関係を元の関係と照合します。",
                   "blocks": [
                     {
                       "type": "output",
