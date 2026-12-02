@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: myon-bioinformatics/QueRyu
-          ref: a055ae743451275944117d00fa9d1218bfc7d133 # merged PR #96
+          ref: a1b9f353592986d93cb24352f6d4a6b9fd8695a8 # merged PR #111
           path: .test-deps/queryu
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
@@ -51,8 +51,11 @@ jobs:
           uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[exchange]"
           # SHACL engine is opt-in for users; CI exercises real positive/negative shapes.
           uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[shacl]"
-          # Isolated (-I) consumer cannot see PYTHONPATH. Install only the pinned single-file query module.
-          cp "$GITHUB_WORKSPACE/.test-deps/queryu/graph_query.py" "$(consumer/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/"
+          # Install the reviewed query module at its canonical package path; no old-name alias.
+          package="$(consumer/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/queryulib"
+          mkdir -p "$package"
+          cp "$GITHUB_WORKSPACE/.test-deps/queryu/queryulib/"{__init__,graph_query}.py "$package/"
+          consumer/bin/python -I -c 'import sys; from queryulib import graph_query; assert "graph_query" not in sys.modules'
           echo '<urn:A> <urn:narrower> <urn:B> .' > sample.nt
           consumer/bin/python -I -m ontology query sample.nt 'SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }' > direct-answer.json
           consumer/bin/onto exchange query sample.nt 'SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }' > answer.json
