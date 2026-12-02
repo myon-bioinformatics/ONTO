@@ -36,6 +36,41 @@ class VectorTests(unittest.TestCase):
         self.assertEqual(kg.search(index, ""), [])
         self.assertLessEqual(max(len(v) for v in kg.vector_index(TEXTS, keep=8)["docs"].values()), 8)
 
+
+    def test_optional_document_tf_saturation_does_not_change_default_contract(self):
+        texts = {"one": "Alpha alpha alpha alpha beta", "two": "gamma"}
+        baseline = kg.vector_index(texts, keep=64)
+        self.assertEqual(baseline, kg.vector_index(texts, keep=64, doc_tf_cap=None))
+        self.assertNotIn("doc_tf_cap", baseline)
+        cap = kg.vector_index(texts, keep=64, doc_tf_cap=1)
+        self.assertEqual(cap["schema"], "kg-vectors/1")
+        self.assertEqual(cap["doc_tf_cap"], 1)
+        self.assertEqual(json.loads(json.dumps(cap, ensure_ascii=False)), cap)
+        self.assertNotEqual(baseline["docs"]["one"], cap["docs"]["one"])
+        # Both words appear in only one document. With binary document TF
+        # neither repetition nor case variations can dominate the other.
+        self.assertGreater(baseline["docs"]["one"]["w:alpha"],
+                           baseline["docs"]["one"]["w:beta"])
+        self.assertEqual(cap["docs"]["one"]["w:alpha"],
+                         cap["docs"]["one"]["w:beta"])
+        self.assertEqual(kg.search(cap, "beta", k=1)[0][0], "one")
+        self.assertEqual(kg.search(cap, ""), [])
+        self.assertEqual(kg.search(cap, "🦄🛸🦄"), [])
+        # Large caps preserve every original weight, apart from the explicit metadata.
+        uncapped = kg.vector_index(texts, keep=64, doc_tf_cap=100000)
+        self.assertEqual({k: v for k, v in uncapped.items() if k != "doc_tf_cap"},
+                         baseline)
+        self.assertEqual(texts["one"], "Alpha alpha alpha alpha beta")
+
+    def test_doc_tf_cap_validation(self):
+        for invalid in (0, -1, True, False, 1.5, "1", [], {}):
+            with self.subTest(value=invalid):
+                with self.assertRaises(ValueError):
+                    kg.vector_index(TEXTS, doc_tf_cap=invalid)
+        for cap in (1, 2, 3):
+            index = kg.vector_index(TEXTS, doc_tf_cap=cap, keep=8)
+            self.assertTrue(all(len(row) <= 8 for row in index["docs"].values()))
+
     def test_packed_embeddings_keep_their_neighbours(self):
         vectors = {"a": [1.0, 0.1, 0.0], "b": [0.9, 0.2, 0.0], "c": [0.0, 0.0, 1.0], "d": [-1.0, 0.0, 0.0]}
         packed = {key: kg.pack_vector(v) for key, v in vectors.items()}
