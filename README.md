@@ -103,14 +103,14 @@ python -S onto.py mermaid graph.json --focus food:a
 
 ONTОの `ontology.py` はRDFの型・語彙・N3字句の読み書きを担当します。
 Cypherの生成、Neo4j・ArcadeDBへの送受信、SPARQL SELECTの実行は
-[QueRyuのgraph_query.py](https://github.com/myon-bioinformatics/QueRyu/blob/main/graph_query.py)に委譲します。
+[QueRyuのgraph_query.py](https://github.com/myon-bioinformatics/QueRyu/blob/main/queryulib/graph_query.py)に委譲します。
 `ontology.transfer()` と `onto exchange` はRDF境界の入口として維持し、クエリ処理が必要なときだけQueRyuが必要です。
 
 ```sh
-# 両方のチェックアウトがある場合（QueRyuのgraph_queryを明示）
+# 両方のチェックアウトがある場合（QueRyuの正規パッケージを明示）
 PYTHONPATH=../QueRyu python -S ontolib/onto_cli.py exchange --help
 PYTHONPATH=../QueRyu python -S -m ontology query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'
-python -S ../QueRyu/graph_query.py read trial
+(cd ../QueRyu && python -S -m queryulib.graph_query read trial)
 ```
 
 通常のグラフ作成・変形の `python -S onto.py` にはQueRyu・rdflib・Neo4jは不要です。
