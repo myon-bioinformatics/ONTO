@@ -1,7 +1,12 @@
 """Keep stored RDF literal spellings through the real exchange decoder."""
 
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 import ontology
 
@@ -25,6 +30,54 @@ class LexicalExchangeTests(unittest.TestCase):
         self.assertEqual(set(restored), set(graph))
         self.assertEqual(ontology.statements(restored), rows)
         return restored
+
+    def test_explicit_engine_preserves_lexical_and_empty_graphs(self):
+        graph = Graph()
+        graph.add((URIRef("urn:s"), URIRef("urn:p"), Literal("01", datatype=XSD.integer, normalize=False)))
+        graph.add((URIRef("urn:s"), URIRef("urn:p"), Literal("日本語", lang="ja")))
+        rows = ontology.statements(graph)
+        engine = SimpleNamespace(execute=Mock(side_effect=[None, rows, None, []]))
+        with patch.object(ontology, "_query_engine", side_effect=AssertionError("ambient engine used")):
+            self.assertIsNone(ontology.transfer("arcade", "scope", graph, query_engine=engine))
+            self.assertEqual(ontology.statements(ontology.transfer("arcade", "scope", query_engine=engine)), rows)
+            self.assertIsNone(ontology.transfer("arcade", "empty", Graph(), query_engine=engine))
+            self.assertEqual(len(ontology.transfer("arcade", "empty", query_engine=engine)), 0)
+        self.assertEqual(engine.execute.call_args_list, [
+            call("arcade", "scope", rows), call("arcade", "scope", None),
+            call("arcade", "empty", []), call("arcade", "empty", None),
+        ])
+
+    def test_cli_forwards_explicit_engine_for_import_export_and_select(self):
+        graph = Graph()
+        graph.add((URIRef("urn:s"), URIRef("urn:p"), Literal("text")))
+        rows = ontology.statements(graph)
+        engine = SimpleNamespace(execute=Mock(side_effect=[None, rows]),
+                                 sparql_select=Mock(return_value='{"test": true}'))
+        with TemporaryDirectory() as directory, patch.object(
+                ontology, "_query_engine", side_effect=AssertionError("ambient engine used")):
+            source = Path(directory) / "source.ttl"
+            target = Path(directory) / "export.ttl"
+            graph.serialize(destination=source, format="turtle")
+            self.assertEqual(ontology.main(["import", "neo4j", "scope", str(source)], query_engine=engine), 0)
+            self.assertEqual(ontology.main(["export", "neo4j", "scope", str(target)], query_engine=engine), 0)
+            self.assertEqual(ontology.statements(ontology.read_graph(target)), rows)
+            query = "SELECT ?o WHERE { <urn:s> <urn:p> ?o }"
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(ontology.main(["query", str(source), query], query_engine=engine), 0)
+            self.assertEqual(output.getvalue().strip(), '{"test": true}')
+            queried, sent = engine.sparql_select.call_args.args
+            self.assertEqual(ontology.statements(queried), rows)
+            self.assertEqual(sent, query)
+        self.assertEqual(engine.execute.call_args_list, [
+            call("neo4j", "scope", rows), call("neo4j", "scope", None),
+        ])
+
+    def test_explicit_engine_rejects_duplicate_rows(self):
+        row = {"subject": "<urn:s>", "predicate": "<urn:p>", "object": '"01"'}
+        engine = SimpleNamespace(execute=Mock(return_value=[row, row]))
+        with self.assertRaisesRegex(ValueError, "Duplicate database relationship"):
+            ontology.transfer("arcade", "scope", query_engine=engine)
 
     def test_noncanonical_numeric_boolean_and_date_literals_keep_their_spelling(self):
         values = (

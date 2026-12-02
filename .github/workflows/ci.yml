@@ -11,7 +11,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  UV_PYTHON_PREFERENCE: only-managed  # "3.x" = the newest managed Python, never the runner's own
+  UV_PYTHON_PREFERENCE: only-managed  # Use the managed Python selected by the matrix, not the runner's own
 
 jobs:
   consumer:
@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-26.04
     strategy:
       matrix:
-        python: ['3.x']
+        python: ['3.12', '3.15']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Query-language implementation is owned by QueRyu, not ONTO. Pin the reviewed adoption SHA.
@@ -32,13 +32,13 @@ jobs:
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           version: "0.13.9"
-          python-version: ${{ matrix.python == '3.x' && '3' || matrix.python }}
+          python-version: ${{ matrix.python }}
       - name: Standard-library tests
         run: uv run --no-project python -S -m unittest discover -s tests -v
       - run: |
           uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
           cd "$RUNNER_TEMP"
-          uv venv consumer
+          uv venv --python '${{ matrix.python }}' consumer
           uv pip install --python consumer/bin/python --no-deps wheels/*.whl
           consumer/bin/python -I "$GITHUB_WORKSPACE/examples/shared_taxonomy.py"
           consumer/bin/onto --help
