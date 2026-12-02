@@ -1,4 +1,4 @@
-"""Resolution order, markers, and errors for the canonical onto_path.py."""
+"""Resolution order, markers, and errors for the canonical ontolib/onto_path.py."""
 import importlib.util
 import os
 import sys
@@ -12,7 +12,7 @@ _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
-import onto_path
+from ontolib import onto_path
 
 
 def _touch(path, text="marker\n"):
@@ -67,9 +67,15 @@ class PathTests(unittest.TestCase):
             self.assertEqual(onto_path.resolve_root("ONTO", anchor=anchor), own.resolve())
             self.assertEqual(onto_path.resolve_root("ONTO", anchor=own), own.resolve())
             self.assertEqual(onto_path.marker_file("ONTO", anchor=anchor), (own / marker).resolve())
-        self.assertEqual(Path(onto_path.__file__).resolve(), (_REPO / "onto_path.py").resolve())
-        self.assertEqual(onto_path.resolve_root("ONTO"), _REPO)
+        expected_root = Path(onto_path.__file__).resolve().parents[1]
+        self.assertEqual(onto_path.resolve_root("ONTO"), expected_root)
         self.assertEqual(onto_path.marker_file("ONTO", anchor=_REPO / "tests" / "test_onto_path.py"), _REPO / marker)
+        canonical = _REPO / "ontolib" / "onto_path.py"
+        spec = importlib.util.spec_from_file_location("onto_path_canonical_checkout", canonical)
+        loaded = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded)
+        self.assertEqual(Path(loaded.__file__).resolve(), canonical.resolve())
+        self.assertEqual(loaded.resolve_root("ONTO"), _REPO)
 
     def test_sibling_directory_beats_a_nested_copy_and_walks_up(self):
         marker = onto_path.TAXONTOY_MARKER
@@ -183,7 +189,10 @@ class PathTests(unittest.TestCase):
             base = Path(tmp)
             _touch(base / marker, "decoy\n")
             checkout = base / "checkout"
-            anchor = _touch(checkout / "onto_path.py", (_REPO / "onto_path.py").read_text(encoding="utf-8"))
+            anchor = _touch(
+                checkout / "ontolib" / "onto_path.py",
+                (_REPO / "ontolib" / "onto_path.py").read_text(encoding="utf-8"),
+            )
             _touch(checkout / marker, "own\n")
             self.assertEqual(onto_path.infer_checkout(".", marker, anchor), checkout.resolve())
             self.assertEqual(onto_path.resolve_root("ONTO", anchor=anchor), checkout.resolve())

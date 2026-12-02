@@ -5,6 +5,12 @@ import json
 import shutil
 import subprocess
 import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    _ROOT = str(Path(__file__).resolve().parents[1])
+    if _ROOT not in sys.path:
+        sys.path.insert(0, _ROOT)
 
 
 _OTL_URL = "https://github.com/myon-bioinformatics/OnTautoLogy.git"

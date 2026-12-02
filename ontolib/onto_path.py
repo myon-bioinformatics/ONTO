@@ -1,4 +1,4 @@
-"""checkout の根を決める onto_path.py（標準ライブラリだけ）。このファイルが正本。
+"""checkout の根を決める ontolib/onto_path.py（標準ライブラリだけ）。このファイルが正本。
 
 子リポジトリは、このファイルを vendors した複製を持つ。複製は新しい版を自分では追わない。
 リポジトリごとの値は下の定数だけで、関数の本体はどの複製でも同じ。
@@ -75,7 +75,7 @@ def _spec(name):
 
 def _anchor_dir(anchor):
     if anchor is None:
-        anchor = Path(__file__)
+        return Path(__file__).resolve().parent.parent
     here = Path(anchor).expanduser().resolve()
     if here.is_file():
         return here.parent

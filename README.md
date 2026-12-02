@@ -24,7 +24,7 @@
 
 ## パス解決の正本
 
-[onto_path.py](onto_path.py) は checkout の根を決める正本です。標準ライブラリだけで動きます。ONTO 自身を解決するときは、このファイルがあるディレクトリを親より先に見るので、親に同じマーカーがあっても、このリポジトリの根になります。
+[ontolib/onto_path.py](ontolib/onto_path.py) は checkout の根を決める正本です。標準ライブラリだけで動きます。ONTO 自身を解決するときは、このファイルがある `ontolib/` の親ディレクトリ（リポジトリの根）をさらに上の親より先に見るので、親に同じマーカーがあっても、このリポジトリの根になります。
 
 子リポジトリは、このファイルを vendors した複製を持ちます。正本と複製で差し替えるのは先頭の定数だけで、`ROOTS` と `FLAGS` の形は同じです。関数の本体も共通ですが、正本には `dirname` が `"."` の自己解決の枝があります。その枝は子の dirname では挙動を変えません。子リポジトリはこれを追わなくてよく、それぞれのテストが自分の複製をカバーします。
 
@@ -108,7 +108,7 @@ Cypherの生成、Neo4j・ArcadeDBへの送受信、SPARQL SELECTの実行は
 
 ```sh
 # 両方のチェックアウトがある場合（QueRyuのgraph_queryを明示）
-PYTHONPATH=../QueRyu python -S onto_cli.py exchange --help
+PYTHONPATH=../QueRyu python -S ontolib/onto_cli.py exchange --help
 PYTHONPATH=../QueRyu python -S -m ontology query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'
 python -S ../QueRyu/graph_query.py read trial
 ```
@@ -118,7 +118,7 @@ python -S ../QueRyu/graph_query.py read trial
 ## 🦉 OWL と SHACL の責務
 
 - **OWL/RDFS公理の正本はONTOの `ontology.py`**。`named_axioms(graph)` は `rdfs:subClassOf`、`owl:equivalentClass`、`owl:disjointWith` など名前付きIRI間の公理をRDFから抽出します。複雑な匿名クラス式は黙って捨てずエラーにします。**推論器でもOWL 2全仕様のパーサでもありません**。OWL importsは自動取得しません。
-- **SHACLの検証入口は `shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ `onto-shared[shacl]` の `pyshacl` を使用。入力のRDFグラフとshapesグラフを突き合わせ、違反の有無と結果をJSONで返します。既定は推論なし・importなし。未導入時は成功扱いにせず明示的に停止します。
+- **SHACLの検証入口は `ontolib/shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ `onto-shared[shacl]` の `pyshacl` を使用。入力のRDFグラフとshapesグラフを突き合わせ、違反の有無と結果をJSONで返します。既定は推論なし・importなし。未導入時は成功扱いにせず明示的に停止します。
 - **OWL/SWRLに基づく推論と反例の探索はOnTautoLogy**。既存の命題論理エンジンとOWL 2 DL/SWRLの完全実装は同じではありません。未対応規則を黙って論理的帰結と見なさない方針です。
 - **Cypher/SPARQLのクエリ生成・発行と取得はQueRyu**。ONTOはRDFの語彙、字句・公理の表現とグラフの操作に専念します。
 

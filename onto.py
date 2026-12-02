@@ -51,7 +51,7 @@ def main(argv=None):
                 result = ontology.named_axioms(rdf)
                 print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 0
-            import shacl
+            from ontolib import shacl
             result = shacl.check(rdf, ontology.read_graph(args.shapes), inference=args.inference)
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0 if result["conforms"] else 1

@@ -1,6 +1,6 @@
 [
   {
-    "source": "onto_cli.py",
+    "source": "ontolib/onto_cli.py",
     "cli": [
       [
         "--help"
@@ -45,7 +45,7 @@
     ]
   },
   {
-    "source": "shacl.py",
+    "source": "ontolib/shacl.py",
     "cli": [
       [
         "--help"

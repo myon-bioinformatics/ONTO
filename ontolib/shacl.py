@@ -6,7 +6,13 @@ belong to a separate reasoning layer (OnTautoLogy).
 """
 import argparse
 import json
+import sys
 from pathlib import Path
+
+if __package__ in (None, ""):
+    _ROOT = str(Path(__file__).resolve().parents[1])
+    if _ROOT not in sys.path:
+        sys.path.insert(0, _ROOT)
 
 
 def check(data_graph, shapes_graph, *, inference="none"):
