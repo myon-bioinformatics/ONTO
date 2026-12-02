@@ -40,9 +40,9 @@ def main(argv=None):
         try:
             return ontology.main(args[1:], prog="onto exchange")
         except ModuleNotFoundError as exc:
-            if exc.name not in {"rdflib", "neo4j", "graph_query"}:
+            if exc.name not in {"rdflib", "neo4j", "queryulib"}:
                 raise
-            print(("Set PYTHONPATH to QueRyu for graph_query.py" if exc.name == "graph_query" else
+            print(("Set PYTHONPATH to QueRyu for queryulib.graph_query" if exc.name == "queryulib" else
                    f"Install onto-shared[exchange] to use this route (missing {exc.name})."), file=sys.stderr)
             return 1
     if args[:1] == ["graph"]:
