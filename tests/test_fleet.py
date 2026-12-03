@@ -48,8 +48,13 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         for expected in ("if: ${{ !cancelled() }}", "name: junit-py${{ matrix.python }}",
                          "path: reports/", "if-no-files-found: error", "retention-days: 14"):
             self.assertIn(expected, upload)
+        self.assertFalse((ROOT / ".github/workflows/python-result-parity.yml").exists())
+        parity = fleet.workflow_job(ROOT, "python-result-parity")
+        self.assertIn("github.event_name == 'pull_request' || github.event_name == 'push'", parity)
+        self.assertIn('candidate-versions: "3.12"', parity)
+        self.assertIn("compare-python-results@3436156b038bbd611d3f21332a7273b470968e87", parity)
         collector = fleet.workflow_job(ROOT, "failure-identity")
-        for expected in ("needs: consumer", "if: ${{ !cancelled() }}",
+        for expected in ("needs: [consumer, python-result-parity]", "if: ${{ !cancelled() }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
                          "commit-sha: ${{ github.sha }}", "reusable-junit-identity.yml@main",
                          "contents: read", "actions: read"):
