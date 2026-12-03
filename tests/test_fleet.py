@@ -31,3 +31,30 @@ class ScriptsDescribeThemselves(unittest.TestCase):
     def test_no_top_level_vendor_package_imports(self):
         # 📦 vendored modules load by path under a repo-unique name (cli_args README: Loading a vendored copy)
         self.assertEqual(fleet.check_no_vendor_package_imports(ROOT), [])
+
+
+class SharedJUnitHandoffTests(unittest.TestCase):
+    def test_source_and_installed_api_publish_real_junit(self):
+        job = fleet.workflow_job(ROOT, "consumer")
+        for expected in ("id: stdlib", "uv run --no-project python -S -m unittest discover -s tests -v",
+                         "if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}", "uv run --no-project --python \"${{ matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml",
+                         "id: installed_tests", "consumer/bin/python -I -m unittest discover -s \"$GITHUB_WORKSPACE/tests\"",
+                         "if: ${{ !cancelled() && (steps.installed_tests.outcome == 'success' || steps.installed_tests.outcome == 'failure') }}",
+                         "uv pip install --python consumer/bin/python pytest==9.1.1",
+                         'consumer/bin/python -I -m pytest --import-mode=append -q "$GITHUB_WORKSPACE/tests" --junitxml="$GITHUB_WORKSPACE/reports/consumer.xml"'):
+            self.assertIn(expected, job)
+        self.assertNotIn("continue-on-error: true", job)
+        upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
+        for expected in ("if: ${{ !cancelled() }}", "name: junit-py${{ matrix.python }}",
+                         "path: reports/", "if-no-files-found: error", "retention-days: 14"):
+            self.assertIn(expected, upload)
+        collector = fleet.workflow_job(ROOT, "failure-identity")
+        for expected in ("needs: consumer", "if: ${{ !cancelled() }}",
+                         "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
+                         "commit-sha: ${{ github.sha }}", "reusable-junit-identity.yml@main",
+                         "contents: read", "actions: read"):
+            self.assertIn(expected, collector)
+        for version in ("3.12", "3.15"):
+            for report in ("junit.xml", "consumer.xml"):
+                self.assertIn(f"junit-py{version}/{report}", collector)
+        self.assertNotIn(": write", collector)
