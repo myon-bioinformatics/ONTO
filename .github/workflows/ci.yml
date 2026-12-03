@@ -24,7 +24,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compare Python 3.15 and 3.12 results
-        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@3436156b038bbd611d3f21332a7273b470968e87
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/compare-python-results@main
         with:
           candidate-versions: "3.12"
           case: >-
@@ -49,7 +49,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
-          version: "0.13.9"
+          version: latest
           python-version: ${{ matrix.python }}
       - name: Standard-library tests
         id: stdlib
@@ -57,65 +57,18 @@ jobs:
       - name: Publish native JUnit from the test suite
         if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}
         run: uv run --no-project --python "${{ matrix.python }}" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml
-      - run: |
-          uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
-          cd "$RUNNER_TEMP"
-          uv venv --python '${{ matrix.python }}' consumer
-          uv pip install --python consumer/bin/python --no-deps wheels/*.whl
-          consumer/bin/python -I "$GITHUB_WORKSPACE/examples/shared_taxonomy.py"
-          consumer/bin/onto --help
-          consumer/bin/onto exchange --help
-          consumer/bin/onto versions --json
-          consumer/bin/onto otl --help
+      - name: Build and verify isolated consumer CLI
+        run: uv run --no-project python -S scripts/ci_checks.py consumer-build --python "${{ matrix.python }}"
       - name: Query RDF using the optional graph module
-        run: |
-          cd "$RUNNER_TEMP"
-          uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[exchange]"
-          # SHACL engine is opt-in for users; CI exercises real positive/negative shapes.
-          uv pip install --python consumer/bin/python "$(ls wheels/*.whl)[shacl]"
-          # Install the reviewed query module at its canonical package path; no old-name alias.
-          package="$(consumer/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')/queryulib"
-          mkdir -p "$package"
-          cp "$GITHUB_WORKSPACE/.test-deps/queryu/queryulib/"{__init__,graph_query}.py "$package/"
-          consumer/bin/python -I -c 'import sys; from queryulib import graph_query; assert "graph_query" not in sys.modules'
-          echo '<urn:A> <urn:narrower> <urn:B> .' > sample.nt
-          consumer/bin/python -I -m ontology query sample.nt 'SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }' > direct-answer.json
-          consumer/bin/onto exchange query sample.nt 'SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }' > answer.json
-          cmp direct-answer.json answer.json
-          consumer/bin/python -I -c 'import json; assert json.load(open("answer.json"))["results"]["bindings"] == [{"x": {"type": "uri", "value": "urn:B"}}]'
+        run: uv run --no-project python -S scripts/ci_checks.py consumer-query
       - name: Test the installed optional API
         id: installed_tests
-        run: |
-          cd "$RUNNER_TEMP"
-          consumer/bin/python -I -m unittest discover -s "$GITHUB_WORKSPACE/tests"
+        run: uv run --no-project python -S scripts/ci_checks.py consumer-unittest
       - name: Publish native JUnit from the installed optional API
         if: ${{ !cancelled() && (steps.installed_tests.outcome == 'success' || steps.installed_tests.outcome == 'failure') }}
-        run: |
-          cd "$RUNNER_TEMP"
-          uv pip install --python consumer/bin/python pytest==9.1.1
-          consumer/bin/python -I -m pytest --import-mode=append -q "$GITHUB_WORKSPACE/tests" --junitxml="$GITHUB_WORKSPACE/reports/consumer.xml"
+        run: uv run --no-project python -S scripts/ci_checks.py consumer-junit
       - name: Check installed ONTO delegation to OTL entailment
-        run: |
-          cd "$RUNNER_TEMP"
-          printf '%s\n' '{"premises":[["OR",["NOT","cat"],"mammal"],"cat"],"conclusion":"mammal"}' > entails-input.json
-          consumer/bin/onto otl entails - < entails-input.json > entails.json
-          consumer/bin/onto otl entails - --ttl < entails-input.json > entails.ttl
-          consumer/bin/python -I - <<'PY'
-          import json
-          from pathlib import Path
-          from rdflib import Graph, Namespace, RDF
-
-          result = json.loads(Path("entails.json").read_text())
-          assert result == {"verdict": "entailed", "atoms": ["cat", "mammal"], "counterexample": None}
-
-          ot = Namespace("urn:otl:")
-          graph = Graph().parse("entails.ttl", format="turtle")
-          check, = graph.subjects(RDF.type, ot.InferenceCheck)
-          assert set(graph.objects(check, ot.verdict)) == {ot.entailed}
-          assert len(set(graph.objects(check, ot.premise))) == 2
-          conclusion, = graph.objects(check, ot.conclusion)
-          assert json.loads(str(graph.value(conclusion, ot.rule))) == "mammal"
-          PY
+        run: uv run --no-project python -S scripts/ci_checks.py consumer-entails
 
       - name: Preserve raw JUnit (including failed tests)
         if: ${{ !cancelled() }}
@@ -126,8 +79,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  actionlint:
+    permissions:
+      contents: read
+    uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-actionlint.yml@main
+    with:
+      enforce-rfp: true
+
   failure-identity:
-    needs: [consumer, python-result-parity]
+    needs: [consumer, actionlint, python-result-parity]
     if: ${{ !cancelled() }}
     permissions:
       contents: read
@@ -148,5 +108,4 @@ jobs:
       contents: write
     with:
       node-version: "26"
-      check: |
-        uv run --no-project python -S -m unittest discover -s tests -q
+      check: uv run --no-project python -S -m unittest discover -s tests -q
