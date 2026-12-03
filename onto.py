@@ -17,7 +17,7 @@ import knowledgegraph as kg
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="onto.py", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("build", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order", "owl", "shacl"):
+    for action in ("build", "concept-view", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order", "owl", "shacl"):
         cmd = commands.add_parser(action)
         cmd.add_argument("graph", type=Path, help="nodes/edges JSON, or RDF file for owl/shacl")
         if action == "shacl":
@@ -58,6 +58,8 @@ def main(argv=None):
         graph = json.load(sys.stdin) if args.graph == Path("-") else json.loads(args.graph.read_text(encoding="utf-8"))
         if args.action == "build":
             result = kg.build_graph(graph["nodes"], graph["edges"], schema=graph.get("schema"))
+        elif args.action == "concept-view":
+            result = kg.concept_view(graph)
         elif args.action == "focus":
             result = kg.slice_graph(graph, args.node, depth=args.depth, direction=args.direction, relations=args.relation)
         elif args.action == "slice":

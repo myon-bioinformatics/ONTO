@@ -99,6 +99,34 @@ python -S onto.py mermaid graph.json --focus food:a
 # pipから入れた場合：onto graph focus graph.json food:a
 ```
 
+### 概念を枢軸とする関係の表示用グラフ
+
+`concept_view(graph)` は、既存の `nodes` / `edges` を、共通する概念と個別の関係記録を中心に表示できる形へ変換します。たとえばリポジトリ間の実行・テスト・証跡の関係に対して、呼び出し元が根拠のある概念IDを `topics` で指定します。
+
+```python
+from knowledgegraph import concept_view
+
+view = concept_view({
+    "nodes": [
+        {"id": "provider", "name": "提供元"},
+        {"id": "consumer", "name": "利用側"},
+        {"id": "command", "name": "コマンド実行"},
+    ],
+    "edges": [
+        {"source": "provider", "relation": "vendor", "target": "consumer",
+         "topics": ["command"], "asserted_by": "example/lock.json"},
+    ],
+})
+```
+
+```sh
+python -S onto.py concept-view graph.json > view.json
+```
+
+元の関係1件ごとに独立した表示用statementノードを作り、元の辺（向き・根拠・状態など）を保存します。複数の概念を指定可能で、概念が未指定なら「未分類」に置きます。名前だけで概念や依存関係を推定しません。元の孤立ノードや重複観測も保持します。
+
+返却された `spine` は DRAgoWing の既存 `graph_figure(..., spine=..., node_labels=..., edge_labels=...)` に渡せる枢軸IDです。これは表示用の変換であり、`view:source` / `view:target` / `view:about` を元の依存関係やOWL公理として扱わないでください。共通概念を持つ別々の関係から、存在しない直接依存を推論してはいけません。リポジトリの実際の関係と証跡は親の fleet records が所有し、取得・描画は既存の各担当APIに任せます。上記は架空例であり、実リポジトリの分類結果ではありません。
+
 ## 🔎 クエリ言語の実行はQueRyu
 
 ONTОの `ontology.py` はRDFの型・語彙・N3字句の読み書きを担当します。

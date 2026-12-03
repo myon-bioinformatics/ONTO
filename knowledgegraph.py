@@ -334,6 +334,70 @@ def build_graph(nodes, edges, *, schema=None):
     return graph
 
 
+def concept_view(graph):
+    """Project recorded edge statements around explicit shared concept nodes.
+
+    Input uses the normal nodes/edges contract. An edge's optional "topics"
+    contains IDs of existing concept nodes, in the caller's vocabulary. No
+    classification or dependency is inferred from names, text or proximity.
+    Missing topics are displayed in a separate unclassified bucket.
+
+    Each original statement gets its own view node and retains the full
+    original edge (including direction, provenance and state). This avoids
+    joining unrelated sources and targets merely because they share a topic.
+    The result is a view for drawing/filtering, NOT an ontology assertion or
+    a replacement dependency graph for impact walks. "spine" supplies the
+    central node IDs for a renderer; it does not introduce links between them.
+    """
+    original = build_graph(graph["nodes"], graph["edges"])
+    nodes = original["nodes"]
+    known = {node["id"] for node in nodes}
+    used = set(known)
+    statements = original["edges"]
+    edges, spine = [], set()
+    unknown = None
+
+    def allocate(base):
+        # View IDs cannot overwrite a real node, including user IDs that
+        # happen to resemble a generated statement or bucket identifier.
+        candidate = base
+        while candidate in used:
+            candidate += "~"
+        used.add(candidate)
+        return candidate
+
+    for index, statement in enumerate(statements):
+        topics = statement.get("topics", [])
+        if not isinstance(topics, list) or any(
+            not isinstance(topic, str) or topic not in known for topic in topics
+        ) or len(topics) != len(set(topics)):
+            raise ValueError("edge topics must be a list of distinct existing node IDs")
+        relation = statement.get("relation", statement.get("kind"))
+        if not isinstance(relation, str) or not relation.strip():
+            raise ValueError("concept view requires a named relation on each edge")
+        if not topics:
+            if unknown is None:
+                unknown = allocate("view:unclassified")
+                nodes.append({"id": unknown, "name": "未分類", "view_role": "unclassified"})
+            topics = [unknown]
+        identity = allocate(f"view:statement:{index}")
+        nodes.append({"id": identity, "name": relation, "view_role": "statement",
+                      "statement": statement})
+        edges.extend([
+            {"source": statement["source"], "target": identity, "relation": "view:source"},
+            {"source": identity, "target": statement["target"], "relation": "view:target"},
+        ])
+        for topic in topics:
+            spine.add(topic)
+            edges.append({"source": topic, "target": identity, "relation": "view:about"})
+
+    result = build_graph(nodes, edges, schema="onto-concept-view/1")
+    result["spine"] = sorted(spine - {unknown}) + ([unknown] if unknown else [])
+    result["view_only"] = True
+    result["source_schema"] = graph.get("schema")
+    return result
+
+
 def slice_graph(graph, seeds, *, depth=1, direction="both", relations=None):
     """Induced subgraph around seed node IDs, with bounded directed expansion.
 
@@ -473,4 +537,4 @@ def perturb_graph(graph, *, mode="remove-edge", edge_index=0):
     return data
 
 
-__all__ += ["build_graph", "slice_graph", "mask_graph", "rotate_graph", "perturb_graph"]
+__all__ += ["build_graph", "concept_view", "slice_graph", "mask_graph", "rotate_graph", "perturb_graph"]
