@@ -17,12 +17,14 @@ import knowledgegraph as kg
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="onto.py", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ("build", "concept-view", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order", "owl", "shacl"):
+    for action in ("build", "concept-view", "concept-memberships", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order", "owl", "shacl"):
         cmd = commands.add_parser(action)
         cmd.add_argument("graph", type=Path, help="nodes/edges JSON, or RDF file for owl/shacl")
         if action == "shacl":
             cmd.add_argument("shapes", type=Path, help="SHACL shapes RDF file")
             cmd.add_argument("--inference", choices=("none", "rdfs", "owlrl", "both"), default="none")
+        if action == "concept-memberships":
+            cmd.add_argument("--topic", action="append", help="select an existing topic ID; repeat to include more")
         if action == "focus":
             cmd.add_argument("node", help="the focus node id")
         if action in ("focus", "slice"):
@@ -60,6 +62,8 @@ def main(argv=None):
             result = kg.build_graph(graph["nodes"], graph["edges"], schema=graph.get("schema"))
         elif args.action == "concept-view":
             result = kg.concept_view(graph)
+        elif args.action == "concept-memberships":
+            result = kg.concept_memberships(graph, topics=args.topic)
         elif args.action == "focus":
             result = kg.slice_graph(graph, args.node, depth=args.depth, direction=args.direction, relations=args.relation)
         elif args.action == "slice":
