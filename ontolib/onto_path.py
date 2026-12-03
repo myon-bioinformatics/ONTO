@@ -189,9 +189,10 @@ def verify_origin(root, modules, env_name):
     for name in modules:
         module = sys.modules.get(name)
         if module is None:
-            module = __import__(name)
+            module = __import__(name, fromlist=("__name__",))
         origin = getattr(module, "__file__", None)
-        if origin is None or Path(origin).resolve().parent != root:
+        expected_parent = root.joinpath(*name.split(".")[:-1])
+        if origin is None or Path(origin).resolve().parent != expected_parent:
             shown = origin if origin is not None else "(なし)"
             problems.append(f"{name}={shown}")
     if problems:

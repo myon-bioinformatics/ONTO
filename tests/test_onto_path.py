@@ -323,5 +323,23 @@ class PathTests(unittest.TestCase):
                 self.assertIn("ONTO_ROOT= を渡す", message)
 
 
+    def test_verify_origin_accepts_dotted_module_and_rejects_wrong_nested_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp) / "checkout"
+            name = "_onto_origin_fixture.graph"
+            _touch(checkout / "_onto_origin_fixture/__init__.py", "")
+            marker = _touch(checkout / "_onto_origin_fixture/graph.py", "value = 1\n")
+            with patch.dict(sys.modules), patch.object(sys, "path", sys.path.copy()):
+                onto_path.install_root(checkout)
+                self.assertEqual(onto_path.verify_origin(checkout, (name,), onto_path.ONTO_ENV), checkout.resolve())
+                self.assertEqual(Path(sys.modules[name].__file__).resolve(), marker.resolve())
+                wrong = types.ModuleType(name)
+                wrong.__file__ = str(checkout / "graph.py")
+                sys.modules[name] = wrong
+                with self.assertRaises(onto_path.RootError) as raised:
+                    onto_path.verify_origin(checkout, (name,), onto_path.ONTO_ENV)
+                self.assertIn(name, str(raised.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
