@@ -4,15 +4,7 @@ Only the optional pyshacl engine implements the standard. The adapter never
 implements a partial home-made substitute. OWL reasoning and SWRL execution
 belong to a separate reasoning layer (OnTautoLogy).
 """
-import argparse
 import json
-import sys
-from pathlib import Path
-
-if __package__ in (None, ""):
-    _ROOT = str(Path(__file__).resolve().parents[1])
-    if _ROOT not in sys.path:
-        sys.path.insert(0, _ROOT)
 
 
 def check(data_graph, shapes_graph, *, inference="none"):
@@ -63,22 +55,3 @@ def check(data_graph, shapes_graph, *, inference="none"):
                 row[name] = values
         rows.append(row)
     return {"conforms": bool(conforms), "results": sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))}
-
-
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("data", type=Path)
-    parser.add_argument("shapes", type=Path)
-    parser.add_argument("--inference", choices=("none", "rdfs", "owlrl", "both"), default="none")
-    args = parser.parse_args(argv)
-    try:
-        from ontology import read_graph
-        result = check(read_graph(args.data), read_graph(args.shapes), inference=args.inference)
-    except (ValueError, OSError, RuntimeError, ImportError) as exc:
-        parser.exit(2, f"{parser.prog}: {exc}\n")
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0 if result["conforms"] else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

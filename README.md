@@ -96,7 +96,7 @@ python -S onto.py rotate positioned-graph.json --quarter-turns 1
 python -S onto.py mask graph.json --node food:a --key name
 python -S onto.py perturb graph.json --mode dangling-edge
 python -S onto.py mermaid graph.json --focus food:a
-# pipから入れた場合：onto graph focus graph.json food:a
+# pipから入れた場合：onto focus graph.json food:a
 ```
 
 ### 概念を枢軸とする関係の表示用グラフ
@@ -148,9 +148,9 @@ Cypherの生成、Neo4j・ArcadeDBへの送受信、SPARQL SELECTの実行は
 
 ```sh
 # 両方のチェックアウトがある場合（QueRyuの正規パッケージを明示）
-PYTHONPATH=../QueRyu python -S ontolib/onto_cli.py exchange --help
-PYTHONPATH=../QueRyu python -S -m ontology query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'
-(cd ../QueRyu && python -S -m queryulib.graph_query read trial)
+PYTHONPATH=../QueRyu python -S onto.py exchange --help
+PYTHONPATH=../QueRyu python -S onto.py exchange query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }'
+(cd ../QueRyu && python -S queryu.py graph-query read trial)
 ```
 
 通常のグラフ作成・変形の `python -S onto.py` にはQueRyu・rdflib・Neo4jは不要です。
@@ -158,7 +158,7 @@ PYTHONPATH=../QueRyu python -S -m ontology query graph.ttl 'SELECT ?s ?p ?o WHER
 ## 🦉 OWL と SHACL の責務
 
 - **OWL/RDFS公理の正本はONTOの `ontology.py`**。`named_axioms(graph)` は `rdfs:subClassOf`、`owl:equivalentClass`、`owl:disjointWith` など名前付きIRI間の公理をRDFから抽出します。複雑な匿名クラス式は黙って捨てずエラーにします。**推論器でもOWL 2全仕様のパーサでもありません**。OWL importsは自動取得しません。
-- **SHACLの検証入口は `ontolib/shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ `onto-shared[shacl]` の `pyshacl` を使用。入力のRDFグラフとshapesグラフを突き合わせ、違反の有無と結果をJSONで返します。既定は推論なし・importなし。未導入時は成功扱いにせず明示的に停止します。
+- **SHACLのCLI入口は `onto.py shacl`、検証実装は `ontolib/shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ `onto-shared[shacl]` の `pyshacl` を使用。入力のRDFグラフとshapesグラフを突き合わせ、違反の有無と結果をJSONで返します。既定は推論なし・importなし。未導入時は成功扱いにせず明示的に停止します。
 - **OWL/SWRLに基づく推論と反例の探索はOnTautoLogy**。既存の命題論理エンジンとOWL 2 DL/SWRLの完全実装は同じではありません。未対応規則を黙って論理的帰結と見なさない方針です。
 - **Cypher/SPARQLのクエリ生成・発行と取得はQueRyu**。ONTOはRDFの語彙、字句・公理の表現とグラフの操作に専念します。
 
@@ -179,9 +179,9 @@ python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl
 `uv pip install '.[exchange]'` で追加できます。保存済み RDF の照会は DB を起動せずに実行できます。
 
 ```sh
-python -m ontology query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }' > answer.json
-python -m ontology export neo4j demo > graph.ttl
-python -m ontology export neo4j demo --format json > graph.json
+python onto.py exchange query graph.ttl 'SELECT ?s ?p ?o WHERE { ?s ?p ?o }' > answer.json
+python onto.py exchange export neo4j demo > graph.ttl
+python onto.py exchange export neo4j demo --format json > graph.json
 ```
 
 OTL はこの実装に事例・判断を渡し、論理検証で使ったデータが DB 往復後も同じかを調べます。

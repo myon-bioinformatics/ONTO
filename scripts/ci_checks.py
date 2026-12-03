@@ -76,7 +76,7 @@ def cmd_consumer_build(root: Path, python_version: str) -> int:
 
 
 def cmd_consumer_query(root: Path) -> int:
-    """Install optional extras and reviewed queryulib files, then verify SPARQL/RDF query parity."""
+    """Install optional extras and reviewed queryulib files, then verify the canonical installed SPARQL/RDF query result."""
     temp_dir = _temp_dir()
     wheels = sorted(glob.glob(str(temp_dir / "wheels" / "*.whl")))
     if not wheels:
@@ -98,10 +98,7 @@ def cmd_consumer_query(root: Path) -> int:
     sample = temp_dir / "sample.nt"
     sample.write_text("<urn:A> <urn:narrower> <urn:B> .\n", encoding="utf-8")
     query = "SELECT ?x WHERE { <urn:A> <urn:narrower> ?x }"
-    direct = _run([str(py), "-I", "-m", "ontology", "query", str(sample), query], cwd=temp_dir, capture_stdout=True)
     via_cli = _run([str(onto), "exchange", "query", str(sample), query], cwd=temp_dir, capture_stdout=True)
-    if direct.stdout != via_cli.stdout:
-        raise SystemExit("exchange query CLI output differed from module output")
     parsed = json.loads(via_cli.stdout)
     assert parsed["results"]["bindings"] == [{"x": {"type": "uri", "value": "urn:B"}}]
     return 0

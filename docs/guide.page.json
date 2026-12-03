@@ -42,7 +42,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "python -S ontolib/onto_cli.py exchange --help"
+                      "text": "python -S onto.py exchange --help"
                     }
                   ]
                 },
@@ -53,7 +53,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "python -S ontolib/onto_cli.py otl --help\npython -S ontolib/onto_cli.py versions"
+                      "text": "python -S onto.py otl --help\npython -S onto.py versions"
                     }
                   ]
                 },
@@ -170,13 +170,13 @@
                       {
                         "id": "versions",
                         "title": "📌 固定した OTL",
-                        "command": "python3 -S ontolib/onto_cli.py versions",
+                        "command": "python3 -S onto.py versions",
                         "run": true
                       },
                       {
                         "id": "help",
                         "title": "❓ ヘルプ",
-                        "command": "python3 -S ontolib/onto_cli.py --help",
+                        "command": "python3 -S onto.py --help",
                         "run": true
                       }
                     ]
