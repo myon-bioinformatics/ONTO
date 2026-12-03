@@ -1,16 +1,5 @@
 [
   {
-    "source": "ontolib/onto_cli.py",
-    "cli": [
-      [
-        "--help"
-      ],
-      [
-        "exchange"
-      ]
-    ]
-  },
-  {
     "source": "ontology.py"
   },
   {
@@ -41,15 +30,18 @@
       [
         "shacl",
         "--help"
+      ],
+      [
+        "exchange",
+        "--help"
+      ],
+      [
+        "versions",
+        "--json"
       ]
     ]
   },
   {
-    "source": "ontolib/shacl.py",
-    "cli": [
-      [
-        "--help"
-      ]
-    ]
+    "source": "ontolib/shacl.py"
   }
 ]

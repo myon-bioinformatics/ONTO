@@ -1,4 +1,4 @@
-"""Graph manipulation entry point; pass JSON graph files, never perform query fetching.
+"""ONTO public CLI: graph manipulation, optional RDF exchange and pinned OTL delegation.
 
 Examples:
   python -S onto.py focus graph.json food:11288 --depth 2
@@ -8,15 +8,54 @@ Examples:
 """
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 import knowledgegraph as kg
 
 
+_OTL_URL = "https://github.com/myon-bioinformatics/OnTautoLogy.git"
+_OTL_COMMIT = "2c0d12bdcb80258c261bf13849728b9a6891bde3"
+
+
+def _otl(args):
+    uv = shutil.which("uv")
+    if uv is None:
+        print("onto otl requires uv: https://docs.astral.sh/uv/", file=sys.stderr)
+        return 127
+    source = f"git+{_OTL_URL}@{_OTL_COMMIT}"
+    if args[:1] == ["exchange"] or (args[:1] == ["entails"] and "--ttl" in args):
+        source = f"ontautology[exchange] @ {source}"
+    # Keep the process environment, including UV_OFFLINE, and leave all
+    # standard streams attached to the caller.
+    return subprocess.run(
+        [uv, "tool", "run", "--from", source, "ontautology", *args], check=False
+    ).returncode
+
+
 def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ["exchange"]:
+        import ontology
+
+        try:
+            return ontology.main(args[1:], prog="onto exchange")
+        except ModuleNotFoundError as exc:
+            if exc.name not in {"rdflib", "neo4j", "queryulib"}:
+                raise
+            print(("Set PYTHONPATH to QueRyu for queryulib.graph_query" if exc.name == "queryulib" else
+                   f"Install onto-shared[exchange] to use this route (missing {exc.name})."), file=sys.stderr)
+            return 1
+    if args[:1] == ["otl"]:
+        return _otl(args[1:])
     parser = argparse.ArgumentParser(prog="onto.py", description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("exchange", help="RDF lexical encoding and QueRyu query transport")
+    commands.add_parser("otl", help="run the pinned standalone OnTautoLogy CLI")
+    versions = commands.add_parser("versions", help="report the pinned OTL source")
+    versions.add_argument("--json", action="store_true", help="print JSON rather than text")
     for action in ("build", "concept-view", "concept-memberships", "focus", "slice", "rotate", "mask", "perturb", "mermaid", "cycles", "order", "owl", "shacl"):
         cmd = commands.add_parser(action)
         cmd.add_argument("graph", type=Path, help="nodes/edges JSON, or RDF file for owl/shacl")
@@ -44,7 +83,16 @@ def main(argv=None):
             cmd.add_argument("--edge-index", type=int, default=0)
         if action == "mermaid":
             cmd.add_argument("--focus")
-    args = parser.parse_args(argv)
+    if not args:
+        parser.print_help()
+        return 0
+    args = parser.parse_args(args)
+    if args.action == "versions":
+        if args.json:
+            print(json.dumps({"otl": {"repository": _OTL_URL, "commit": _OTL_COMMIT}}))
+        else:
+            print(f"otl {_OTL_URL}@{_OTL_COMMIT}")
+        return 0
     try:
         if args.action in ("owl", "shacl"):
             import ontology

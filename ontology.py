@@ -288,5 +288,3 @@ def named_axioms(graph):
 
 
 __all__ += ["named_axioms"]
-if __name__ == "__main__":
-    raise SystemExit(main(prog="python -m ontology"))

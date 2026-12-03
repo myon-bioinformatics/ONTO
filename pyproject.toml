@@ -14,7 +14,7 @@ exchange = ["rdflib>=7", "neo4j>=5"]
 shacl = ["rdflib>=7", "pyshacl>=0.29"]
 
 [project.scripts]
-onto = "ontolib.onto_cli:main"
+onto = "onto:main"
 
 [tool.setuptools]
 py-modules = ["ontology", "knowledgegraph", "onto"]
