@@ -127,6 +127,18 @@ python -S onto.py concept-view graph.json > view.json
 
 返却された `spine` は DRAgoWing の既存 `graph_figure(..., spine=..., node_labels=..., edge_labels=...)` に渡せる枢軸IDです。これは表示用の変換であり、`view:source` / `view:target` / `view:about` を元の依存関係やOWL公理として扱わないでください。共通概念を持つ別々の関係から、存在しない直接依存を推論してはいけません。リポジトリの実際の関係と証跡は親の fleet records が所有し、取得・描画は既存の各担当APIに任せます。上記は架空例であり、実リポジトリの分類結果ではありません。
 
+詳細な `concept_view` と同じ記録から、`concept_memberships(graph, topics=None)` は
+概念と参加ノードの多対多（N:N）一覧を作ります。描画用の辺は概念・参加者の組ごとに1本、
+`roles.source` / `roles.target` には元の関係記録ID、`count` には重複しない記録数が入ります。
+`statements` に元の関係・根拠を保持するため、共通概念から架空の直接依存を作りません。
+`topics` は明示的な表示範囲で、元データを変更しません。概要図ではこのAPI、詳細では
+`concept_view` を使い、必要に応じて DRAgoWing に節点・辺を渡します。孤立ノードは
+詳細ビューに残り、所属関係を持たないノードは概要ビューの対象外です。
+
+```sh
+python -S onto.py concept-memberships graph.json --topic command
+```
+
 ## 🔎 クエリ言語の実行はQueRyu
 
 ONTОの `ontology.py` はRDFの型・語彙・N3字句の読み書きを担当します。

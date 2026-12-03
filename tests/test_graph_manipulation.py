@@ -150,6 +150,42 @@ class GraphManipulation(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(json.loads(run.stdout), kg.concept_view(self.graph))
 
+    def test_concept_memberships_is_many_to_many_with_exact_evidence(self):
+        graph = deepcopy(self.graph)
+        graph["nodes"] += [{"id": "topic:x"}, {"id": "topic:y"}]
+        graph["edges"][0]["topics"] = ["topic:x", "topic:y"]
+        graph["edges"][1]["topics"] = ["topic:x"]
+        graph["edges"][2]["topics"] = ["topic:y"]
+        graph["edges"].append(deepcopy(graph["edges"][0]))
+        before = deepcopy(graph)
+        result = kg.concept_memberships(graph)
+        self.assertTrue(result["view_only"])
+        self.assertEqual(result["spine"], ["topic:x", "topic:y"])
+        self.assertEqual([n["statement"] for n in result["statements"]], graph["edges"])
+        by = {(e["source"], e["target"]): e for e in result["edges"]}
+        self.assertEqual(set(by), {(t, p) for t in ("topic:x", "topic:y") for p in ("A", "B", "C")})
+        self.assertEqual(by[("topic:x", "B")]["roles"],
+                         {"source": ["view:statement:1"], "target": ["view:statement:0", "view:statement:3"]})
+        self.assertEqual(by[("topic:x", "B")]["count"], 3)
+        self.assertTrue(all(e["relation"] == "view:membership" for e in result["edges"]))
+        filtered = kg.concept_memberships(graph, topics=["topic:y"])
+        self.assertEqual(filtered["spine"], ["topic:y"])
+        self.assertEqual(len(filtered["statements"]), 3)
+        self.assertEqual(len(filtered["edges"]), 3)
+        self.assertEqual(kg.concept_memberships(graph, topics=[])["edges"], [])
+        with self.assertRaises(ValueError):
+            kg.concept_memberships(graph, topics=["missing"])
+        result["statements"][0]["statement"]["source"] = "other"
+        self.assertEqual(graph, before)
+
+    def test_membership_self_edge_counts_once(self):
+        graph = {"nodes": [{"id": "a", "view_role": "statement", "statement": {"fake": True}}],
+                 "edges": [{"source": "a", "target": "a", "relation": "self"}]}
+        result = kg.concept_memberships(graph)
+        self.assertEqual(len(result["statements"]), 1)
+        self.assertEqual(result["edges"][0]["count"], 1)
+        self.assertEqual(result["edges"][0]["roles"]["source"], result["edges"][0]["roles"]["target"])
+
     def test_cli_stdin_and_error(self):
         command = [sys.executable, "-S", str(ROOT / "onto.py"), "focus", "-", "A", "--depth", "1", "--direction", "out"]
         hit = subprocess.run(command, input=json.dumps(self.graph), text=True, capture_output=True)
