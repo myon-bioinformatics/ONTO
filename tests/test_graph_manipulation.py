@@ -90,6 +90,66 @@ class GraphManipulation(unittest.TestCase):
         with self.assertRaises(ValueError):
             kg.perturb_graph(self.graph, edge_index=99)
 
+    def test_concept_view_preserves_statements_and_shared_concept(self):
+        graph = deepcopy(self.graph)
+        graph["nodes"] += [{"id": "concept:commands", "name": "コマンド実行"},
+                           {"id": "concept:validation", "name": "検証"},
+                           {"id": "view:statement:0", "name": "Existing ID"}]
+        graph["edges"][0].update(topics=["concept:commands", "concept:validation"],
+                                 asserted_by="lock/a", state="success")
+        graph["edges"][1].update(topics=["concept:commands"], asserted_by="test/b",
+                                 state="not_collected")
+        graph["edges"].append(deepcopy(graph["edges"][1]))  # retain parallel observations
+        before = deepcopy(graph)
+        result = kg.concept_view(graph)
+        self.assertEqual(graph, before)
+        self.assertEqual(result, kg.concept_view(graph))
+        self.assertTrue(result["view_only"])
+        self.assertEqual(result["source_schema"], "test/1")
+        self.assertEqual(result["spine"], ["concept:commands", "concept:validation", "view:unclassified"])
+        statement_nodes = [n for n in result["nodes"] if n.get("view_role") == "statement"]
+        self.assertEqual([n["statement"] for n in statement_nodes], graph["edges"])
+        self.assertNotEqual(statement_nodes[0]["id"], "view:statement:0")
+        # Exact source/target leg per observation, not a Cartesian product
+        # across all participants in a shared concept.
+        for node in statement_nodes:
+            statement = node["statement"]
+            self.assertIn({"source": statement["source"], "target": node["id"],
+                           "relation": "view:source"}, result["edges"])
+            self.assertIn({"source": node["id"], "target": statement["target"],
+                           "relation": "view:target"}, result["edges"])
+        self.assertEqual(len(result["edges"]), 13)
+        self.assertEqual(len([e for e in result["edges"]
+                              if e["source"] == "concept:commands"]), 3)
+        self.assertIn("D", {n["id"] for n in result["nodes"]})  # isolated original node
+        self.assertFalse(any(e["source"] == "A" and e["target"] == "C" for e in result["edges"]))
+        self.assertEqual(len({n["id"] for n in result["nodes"]}), len(result["nodes"]))
+        result["nodes"][0]["name"] = "changed"
+        statement_nodes[0]["statement"]["state"] = "changed"
+        self.assertEqual(graph, before)
+
+    def test_concept_view_invalid_topics_and_unclassified(self):
+        for topics in ("A", ["missing"], ["A", "A"], [None], None):
+            graph = deepcopy(self.graph)
+            graph["edges"][0]["topics"] = topics
+            with self.subTest(topics=topics), self.assertRaises(ValueError):
+                kg.concept_view(graph)
+        graph = deepcopy(self.graph)
+        graph["edges"][0].pop("relation")
+        with self.assertRaisesRegex(ValueError, "named relation"):
+            kg.concept_view(graph)
+        with self.assertRaisesRegex(ValueError, "dangling"):
+            kg.concept_view({"nodes": [{"id": "A"}],
+                             "edges": [{"source": "A", "target": "B", "relation": "x"}]})
+        self.assertEqual(kg.concept_view({"nodes": [{"id": "A"}], "edges": []})["spine"], [])
+        self.assertEqual(kg.concept_view(self.graph)["spine"], ["view:unclassified"])
+
+    def test_concept_view_cli_uses_same_projection(self):
+        run = subprocess.run([sys.executable, "-S", str(ROOT / "onto.py"), "concept-view", "-"],
+                             input=json.dumps(self.graph), text=True, capture_output=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout), kg.concept_view(self.graph))
+
     def test_cli_stdin_and_error(self):
         command = [sys.executable, "-S", str(ROOT / "onto.py"), "focus", "-", "A", "--depth", "1", "--direction", "out"]
         hit = subprocess.run(command, input=json.dumps(self.graph), text=True, capture_output=True)
