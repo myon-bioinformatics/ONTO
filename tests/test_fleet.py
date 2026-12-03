@@ -38,11 +38,13 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         job = fleet.workflow_job(ROOT, "consumer")
         for expected in ("id: stdlib", "uv run --no-project python -S -m unittest discover -s tests -v",
                          "if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}", "uv run --no-project --python \"${{ matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml",
-                         "id: installed_tests", "consumer/bin/python -I -m unittest discover -s \"$GITHUB_WORKSPACE/tests\"",
+                         "uv run --no-project python -S scripts/ci_checks.py consumer-unittest",
                          "if: ${{ !cancelled() && (steps.installed_tests.outcome == 'success' || steps.installed_tests.outcome == 'failure') }}",
-                         "uv pip install --python consumer/bin/python pytest==9.1.1",
-                         'consumer/bin/python -I -m pytest --import-mode=append -q "$GITHUB_WORKSPACE/tests" --junitxml="$GITHUB_WORKSPACE/reports/consumer.xml"'):
+                         "uv run --no-project python -S scripts/ci_checks.py consumer-junit"):
             self.assertIn(expected, job)
+        script = (ROOT / "scripts/ci_checks.py").read_text(encoding="utf-8")
+        self.assertIn('"pytest==9.1.1"', script)
+        self.assertIn("--junitxml={junit}", script)
         self.assertNotIn("continue-on-error: true", job)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         for expected in ("if: ${{ !cancelled() }}", "name: junit-py${{ matrix.python }}",
@@ -52,9 +54,12 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         parity = fleet.workflow_job(ROOT, "python-result-parity")
         self.assertIn("github.event_name == 'pull_request' || github.event_name == 'push'", parity)
         self.assertIn('candidate-versions: "3.12"', parity)
-        self.assertIn("compare-python-results@3436156b038bbd611d3f21332a7273b470968e87", parity)
+        self.assertIn("compare-python-results@main", parity)
+        lint = fleet.workflow_job(ROOT, "actionlint")
+        self.assertIn("reusable-actionlint.yml@main", lint)
+        self.assertIn("enforce-rfp: true", lint)
         collector = fleet.workflow_job(ROOT, "failure-identity")
-        for expected in ("needs: [consumer, python-result-parity]", "if: ${{ !cancelled() }}",
+        for expected in ("needs: [consumer, actionlint, python-result-parity]", "if: ${{ !cancelled() }}",
                          "producer-failed: ${{ contains(needs.*.result, 'failure') }}",
                          "commit-sha: ${{ github.sha }}", "reusable-junit-identity.yml@main",
                          "contents: read", "actions: read"):
