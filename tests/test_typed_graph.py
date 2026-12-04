@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from typed_graph import CycleError, Graph, GraphError, aggregate, dependency_order
+from ontolib.typed_graph import CycleError, Graph, GraphError, aggregate, dependency_order
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,7 +69,7 @@ class TypedGraphContract(unittest.TestCase):
     def test_self_contained_implementation_under_isolation(self):
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "typed_graph.py"
-            target.write_bytes((ROOT / "typed_graph.py").read_bytes())
+            target.write_bytes((ROOT / "ontolib/typed_graph.py").read_bytes())
             script = (
                 "import sys; sys.path.insert(0,'.'); import typed_graph as t;"
                 "g=t.Graph();g.add('x','Node');g.add('y','Node');g.link('x','child','y');"

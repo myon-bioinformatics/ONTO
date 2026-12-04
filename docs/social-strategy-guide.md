@@ -35,4 +35,4 @@ python -S -m unittest discover -s tests -p 'test_social_strategy.py'
 python -S examples/social-strategy/build_guide.py
 ```
 
-この例は既存の `ontology.py` と `knowledgegraph.py` を呼び、独自のグラフエンジンを増やさない。
+この例は既存の `ontolib/ontology.py` と `ontolib/knowledgegraph.py` を呼び、独自のグラフエンジンを増やさない。

@@ -9,7 +9,7 @@ try:
     from rdflib import Graph
 except ModuleNotFoundError:
     Graph = None
-import ontology as exchange
+from ontolib import ontology as exchange
 
 
 @unittest.skipUnless(Graph is not None, "rdflib is not installed")

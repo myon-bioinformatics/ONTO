@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import knowledgegraph as kg
+from ontolib import knowledgegraph as kg
 
 AOI_SHA = "b57a71cc178dbc145bd0eb81a52c2225ea026b5a"
 QUERYU_SHA = "96e07ede11d14c7ff139c94c72fb1544e38044e8"

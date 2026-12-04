@@ -255,6 +255,7 @@ class PathTests(unittest.TestCase):
             checkout = base / "checkout"
             tax = base / name
             _touch(checkout / marker, "marker = True\n")
+            _touch(checkout / "ontolib/__init__.py", "")
             _touch(tax / table, "{}\n")
             anchor = _touch(checkout / "tool.py", "")
             with (
@@ -262,7 +263,8 @@ class PathTests(unittest.TestCase):
                 patch.object(sys, "path", sys.path.copy()),
                 patch.object(onto_path, "RESOLVED", {}),
             ):
-                sys.modules.pop("knowledgegraph", None)
+                sys.modules.pop("ontolib", None)
+                sys.modules.pop("ontolib.knowledgegraph", None)
                 found = onto_path.bind(anchor, {"ONTO": checkout, "TaxOntOy": tax})
                 self.assertEqual(found["ONTO"], checkout.resolve())
                 self.assertEqual(found["TaxOntOy"], tax.resolve())
@@ -275,7 +277,7 @@ class PathTests(unittest.TestCase):
                 onto_path.install_root(checkout)
                 self.assertEqual(sys.path[0], entry)
                 self.assertEqual(sys.path.count(entry), 1)
-                sys.modules.pop("knowledgegraph", None)
+                sys.modules.pop("ontolib.knowledgegraph", None)
                 self.assertEqual(
                     onto_path.verify_origin(checkout, onto_path.ONTO_MODULES, onto_path.ONTO_ENV),
                     checkout.resolve(),
@@ -289,11 +291,11 @@ class PathTests(unittest.TestCase):
                     self.assertEqual(kept["ONTO"], checkout.resolve())
                     self.assertEqual(os.environ[onto_path.ONTO_ENV], "keep-onto")
                     self.assertEqual(os.environ[onto_path.TAXONTOY_ENV], "keep-tax")
-                sys.modules.pop("knowledgegraph", None)
+                sys.modules.pop("ontolib.knowledgegraph", None)
                 only_tax = onto_path.bind(anchor, names=("TaxOntOy",))
                 self.assertEqual(set(only_tax), {"TaxOntOy"})
                 self.assertEqual(only_tax["TaxOntOy"], tax.resolve())
-                self.assertNotIn("knowledgegraph", sys.modules)
+                self.assertNotIn("ontolib.knowledgegraph", sys.modules)
 
     def test_verify_origin_names_a_missing_or_foreign_module(self):
         marker = onto_path.ONTO_MARKER
@@ -301,25 +303,25 @@ class PathTests(unittest.TestCase):
             checkout = Path(tmp) / "checkout"
             _touch(checkout / marker, "marker = True\n")
             with patch.dict(sys.modules):
-                missing = types.ModuleType("knowledgegraph")
+                missing = types.ModuleType("ontolib.knowledgegraph")
                 missing.__file__ = None
-                sys.modules["knowledgegraph"] = missing
+                sys.modules["ontolib.knowledgegraph"] = missing
                 with self.assertRaises(onto_path.RootError) as raised:
-                    onto_path.verify_origin(checkout, ("knowledgegraph",), onto_path.ONTO_ENV)
+                    onto_path.verify_origin(checkout, ("ontolib.knowledgegraph",), onto_path.ONTO_ENV)
                 self.assertEqual(
                     str(raised.exception),
-                    "モジュールの出どころが不正（knowledgegraph=(なし)）。ONTO_ROOT= を渡す",
+                    "モジュールの出どころが不正（ontolib.knowledgegraph=(なし)）。ONTO_ROOT= を渡す",
                 )
-                wrong = types.ModuleType("knowledgegraph")
+                wrong = types.ModuleType("ontolib.knowledgegraph")
                 wrong.__file__ = str(checkout.parent / marker)
                 other = types.ModuleType("other_mod")
                 other.__file__ = None
-                sys.modules["knowledgegraph"] = wrong
+                sys.modules["ontolib.knowledgegraph"] = wrong
                 sys.modules["other_mod"] = other
                 with self.assertRaises(onto_path.RootError) as raised:
-                    onto_path.verify_origin(checkout, ("knowledgegraph", "other_mod"), onto_path.ONTO_ENV)
+                    onto_path.verify_origin(checkout, ("ontolib.knowledgegraph", "other_mod"), onto_path.ONTO_ENV)
                 message = str(raised.exception)
-                self.assertIn(f"knowledgegraph={checkout.parent / marker}", message)
+                self.assertIn(f"ontolib.knowledgegraph={checkout.parent / marker}", message)
                 self.assertIn("other_mod=(なし)", message)
                 self.assertIn("ONTO_ROOT= を渡す", message)
 

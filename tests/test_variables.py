@@ -4,7 +4,7 @@ import math
 import unittest
 from pathlib import Path
 
-import ontology
+from ontolib import ontology
 
 try:
     from rdflib import RDF, RDFS, Namespace, URIRef

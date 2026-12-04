@@ -3,7 +3,7 @@ import shutil
 import subprocess
 import unittest
 
-from knowledgegraph import mermaid_renderer_js
+from ontolib.knowledgegraph import mermaid_renderer_js
 
 
 class RendererTests(unittest.TestCase):

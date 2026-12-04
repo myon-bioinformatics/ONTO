@@ -29,9 +29,13 @@ class Launcher(unittest.TestCase):
         import tomllib
         root = Path(__file__).resolve().parents[1]
         self.assertFalse((root / "ontolib/onto_cli.py").exists())
+        for name in ("ontology", "knowledgegraph", "typed_graph"):
+            self.assertFalse((root / f"{name}.py").exists())
+            self.assertTrue((root / "ontolib" / f"{name}.py").is_file())
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(project["project"]["scripts"], {"onto": "onto:main"})
-        for path in ("ontology.py", "ontolib/shacl.py"):
+        self.assertEqual(project["tool"]["setuptools"]["py-modules"], ["onto"])
+        for path in ("ontolib/ontology.py", "ontolib/shacl.py"):
             parsed = ast.parse((root / path).read_text(encoding="utf-8"))
             self.assertFalse(any(isinstance(n, ast.If) and "__main__" in ast.unparse(n.test)
                                  for n in parsed.body), path)
@@ -45,7 +49,7 @@ class Launcher(unittest.TestCase):
             self.assertEqual(prog, "onto exchange")
             print('{"nodes":[],"rels":[]}')
             return 7
-        with patch("ontology.main", side_effect=run), contextlib.redirect_stdout(io.StringIO()) as out:
+        with patch("ontolib.ontology.main", side_effect=run), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(onto.main(["exchange", *args]), 7)
         self.assertEqual(json.loads(out.getvalue()), {"nodes": [], "rels": []})
 
@@ -57,7 +61,7 @@ class Launcher(unittest.TestCase):
             package.mkdir()
             (package / "__init__.py").write_text("")
             env = {**os.environ, "PYTHONPATH": os.pathsep.join((folder, str(Path(__file__).resolve().parents[1])))}
-            script = "import ontology; ontology._query_engine()"
+            script = "from ontolib import ontology; ontology._query_engine()"
             missing = cli_args.run_command(cli_args.Command((sys.executable, "-S", "-c", script)),
                                            cwd=folder, env=env)
             self.assertEqual(missing.returncode, 1, missing.stderr)
@@ -66,7 +70,7 @@ class Launcher(unittest.TestCase):
             (package / "graph_query.py").write_text("MARKER = True\n")
             result = cli_args.run_command(
                 cli_args.Command((sys.executable, "-S", "-c",
-                                  "import sys, ontology; engine = ontology._query_engine(); "
+                                   "import sys; from ontolib import ontology; engine = ontology._query_engine(); "
                                   "assert engine.__name__ == 'queryulib.graph_query' and engine.MARKER; "
                                   "assert 'graph_query' not in sys.modules")),
                 cwd=folder, env=env)

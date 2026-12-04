@@ -5,8 +5,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-import ontology
-import knowledgegraph
+from ontolib import ontology
+from ontolib import knowledgegraph
 
 DATA = Path(__file__).with_name("case.json")
 
