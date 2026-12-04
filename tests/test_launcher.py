@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import onto
 
-from _cli import run_cli
+from _cli import cli_args, run_cli
 
 
 class Launcher(unittest.TestCase):
@@ -58,18 +58,18 @@ class Launcher(unittest.TestCase):
             (package / "__init__.py").write_text("")
             env = {**os.environ, "PYTHONPATH": os.pathsep.join((folder, str(Path(__file__).resolve().parents[1])))}
             script = "import ontology; ontology._query_engine()"
-            missing = subprocess.run([sys.executable, "-S", "-c", script], cwd=folder, env=env,
-                                     capture_output=True, text=True)
-            self.assertNotEqual(missing.returncode, 0)
+            missing = cli_args.run_command(cli_args.Command((sys.executable, "-S", "-c", script)),
+                                           cwd=folder, env=env)
+            self.assertEqual(missing.returncode, 1, missing.stderr)
             self.assertIn("requires QueRyu queryulib.graph_query", missing.stderr)
             self.assertNotIn("legacy module loaded", missing.stderr)
             (package / "graph_query.py").write_text("MARKER = True\n")
-            result = subprocess.run(
-                [sys.executable, "-S", "-c",
-                 "import sys, ontology; engine = ontology._query_engine(); "
-                 "assert engine.__name__ == 'queryulib.graph_query' and engine.MARKER; "
-                 "assert 'graph_query' not in sys.modules"],
-                cwd=folder, env=env, capture_output=True, text=True)
+            result = cli_args.run_command(
+                cli_args.Command((sys.executable, "-S", "-c",
+                                  "import sys, ontology; engine = ontology._query_engine(); "
+                                  "assert engine.__name__ == 'queryulib.graph_query' and engine.MARKER; "
+                                  "assert 'graph_query' not in sys.modules")),
+                cwd=folder, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_exact_child_dispatch_inherits_offline_and_streams(self):
