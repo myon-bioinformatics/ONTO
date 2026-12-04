@@ -22,6 +22,15 @@
 汎用リンク欠落監査は[親リポジトリのtools/mottainai.py](https://github.com/myon-bioinformatics/myon-bioinformatics/blob/main/tools/mottainai.py)へ集約済み。グラフ操作にはクエリ言語や取得クライアントを持ち込まない。
 語彙やグラフ構造の変更は ONTO、論理的に成立する条件や反例の変更は OTL で扱います。
 
+
+### 型付き有向グラフ・隣接探索（stdlib-only）
+
+[`typed_graph.py`](typed_graph.py) は、型付きノードと述語付きの有向辺を**挿入順を保って**構築する汎用APIです。ノードID衝突・参照先欠落は明示的に失敗します。
+`Graph.add/link/validate/out/inc/reverse_index/traverse/of_type`、`aggregate`、`dependency_order` を公開します。
+Python標準ライブラリだけを用いる単一ファイルで、利用側は固定コミットの同一内容を vendor し、独自のグラフ核を重複実装しません。
+従来の `knowledgegraph.py` は辞書構造の非破壊的加工・検索・Mermaidを提供し、`typed_graph.py` は**構築中の可変グラフと挿入順付き照合**を担当します。
+これは新しい互換レイヤーではありません。
+
 ## パス解決の正本
 
 [ontolib/onto_path.py](ontolib/onto_path.py) は checkout の根を決める正本です。標準ライブラリだけで動きます。ONTO 自身を解決するときは、このファイルがある `ontolib/` の親ディレクトリ（リポジトリの根）をさらに上の親より先に見るので、親に同じマーカーがあっても、このリポジトリの根になります。
