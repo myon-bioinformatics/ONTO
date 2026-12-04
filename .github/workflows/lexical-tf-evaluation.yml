@@ -1,7 +1,6 @@
 name: Pinned lexical TF-cap evaluation
 
 on:
-  workflow_dispatch:
   pull_request:
     paths:
       - "ontolib/knowledgegraph.py"

@@ -16,7 +16,6 @@ on:
       - "tests/test_formal_graph_projection.py"
       - "examples/rdf-statements.json"
       - ".github/workflows/lean-verification.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
