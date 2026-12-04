@@ -19,7 +19,8 @@ from collections import Counter, defaultdict, deque
 from graphlib import CycleError, TopologicalSorter
 from typing import Callable, Iterable
 
-__all__ = ["CycleError", "Graph", "GraphError", "aggregate", "dependency_order"]
+__all__ = ["CycleError", "Graph", "GraphError", "aggregate", "dependency_order",
+           "execution_conformance"]
 
 
 class GraphError(ValueError):
@@ -137,3 +138,69 @@ def dependency_order(depends_on: dict[str, Iterable[str]]) -> list[str]:
     for node in sorted(depends_on):
         ts.add(node, *sorted(depends_on[node]))
     return list(ts.static_order())
+
+
+def execution_conformance(graph: Graph, observations, *, step_type: str,
+                          dependency_predicate: str, verified_restorations=()):
+    """Check completion evidence against explicit typed dependency IDs.
+
+    An edge dependent -> prerequisite uses dependency_predicate. Observations
+    are completion events from a caller-verified single run, in observed order.
+    Independent steps can complete in either order. Restored steps require
+    independently verified restoration evidence supplied by the caller.
+    This function does not verify run identity, output bytes or cache contents.
+    Missing observations are incomplete evidence, not proof of nonexecution.
+    """
+    graph.validate()
+    if not isinstance(step_type, str) or not step_type:
+        raise GraphError("step_type must be nonempty")
+    if not isinstance(dependency_predicate, str) or not dependency_predicate:
+        raise GraphError("dependency_predicate must be nonempty")
+    ids = [node["id"] for node in graph.of_type(step_type)]
+    if not ids or any(not isinstance(n, str) or not n for n in ids):
+        raise GraphError("expected nonempty declared step IDs")
+    deps = {n: set() for n in ids}
+    for subject, predicate, obj in graph.edges:
+        if predicate != dependency_predicate:
+            continue
+        if subject not in deps or obj not in deps:
+            raise GraphError("dependency edge must connect declared steps")
+        deps[subject].add(obj)
+    dependency_order(deps)
+    if isinstance(verified_restorations, (str, bytes)):
+        raise ValueError("verified_restorations must be step IDs")
+    verified = set(verified_restorations)
+    if not verified <= deps.keys():
+        raise ValueError("unknown verified restoration ID")
+    seen, satisfied, findings = set(), set(), []
+    for row in observations:
+        if (not isinstance(row, dict) or set(row) != {"id", "status"}
+                or not isinstance(row["id"], str)
+                or not isinstance(row["status"], str)
+                or row["status"] not in ("completed", "restored", "failed", "skipped")):
+            raise ValueError("invalid completion observation")
+        nid, status = row["id"], row["status"]
+        if nid not in deps:
+            findings.append({"id": nid, "kind": "unexpected_id"})
+            continue
+        if nid in seen:
+            findings.append({"id": nid, "kind": "duplicate_id"})
+            continue
+        seen.add(nid)
+        if status in ("failed", "skipped"):
+            findings.append({"id": nid, "kind": status})
+            continue
+        if status == "restored" and nid not in verified:
+            findings.append({"id": nid, "kind": "unverified_restoration"})
+            continue
+        missing = sorted(deps[nid] - satisfied)
+        if missing:
+            findings.append({"id": nid, "kind": "prerequisites_unsatisfied",
+                             "prerequisites": missing})
+            continue
+        satisfied.add(nid)
+    missing = sorted(deps.keys() - seen)
+    return {"schema": "onto-execution-conformance/1",
+            "complete": not missing, "passed": not missing and not findings,
+            "missing_ids": missing, "satisfied_ids": sorted(satisfied),
+            "findings": findings}
