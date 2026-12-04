@@ -31,25 +31,22 @@ Python標準ライブラリだけを用いる単一ファイルで、利用側�
 従来の `ontolib/knowledgegraph.py` は辞書構造の非破壊的加工・検索・Mermaidを提供し、`ontolib/typed_graph.py` は**構築中の可変グラフと挿入順付き照合**を担当します。
 これは新しい互換レイヤーではありません。
 
-## パス解決の正本
+## 提供する CLI と Python API
 
-[ontolib/onto_path.py](ontolib/onto_path.py) は checkout の根を決める正本です。標準ライブラリだけで動きます。ONTO 自身を解決するときは、このファイルがある `ontolib/` の親ディレクトリ（リポジトリの根）をさらに上の親より先に見るので、親に同じマーカーがあっても、このリポジトリの根になります。
-
-探索先の違いは隣の `checkout-roots.json`（`onto_dirname` と `roots`）だけで設定します。TaxOntOy・TopOntoLogy は `vendor.lock.json` によってこの正本を同じバイト列で取り込みます。自己解決、隣接・祖先探索、入れ子モジュールの出所検証はすべてこの正本が担当し、各リポジトリで独自修正しません。
-
-## 共通 Python API
-
-`onto.py` が唯一の CLI 入口。実装の正本は `ontolib/` に置き、ルートに旧モジュールや互換ラッパーを置かない。各実装ファイルは必要なものだけ固定コミットから単独 vendor できる。
+`onto.py` が唯一の CLI 入口です。Python API は `ontolib.knowledgegraph`（グラフ操作）、`ontolib.ontology`（語彙・同一性・RDF）、`ontolib.typed_graph`（型付きグラフ）、`ontolib.shacl`（任意依存を使う SHACL 検証）で提供します。ルートに旧モジュールや互換ラッパーを置きません。標準ライブラリだけで動くグラフ・語彙処理は、必要な実装ファイルを固定コミットから単独 vendor できます。
 
 checkout を `uv pip install .` で導入すると、どのプロジェクトからも次の入口を使えます。
 
 ```python
 from ontolib import ontology
 from ontolib import knowledgegraph
+from ontolib.typed_graph import Graph
 ```
 
 [分類例](examples/shared_taxonomy.py) は同じグラフで語彙検査・循環検出・Mermaid 表示を行います。
 共通処理を直すときは ONTO を更新し、利用側で採用する版を選びます。
+
+[ontolib/onto_path.py](ontolib/onto_path.py) と隣の `checkout-roots.json` は、既存の checkout 利用を支える内部補助です。公開 API や新規 vendor の提供対象には含めません。上記の CLI・Python API は、この補助ファイルなしで利用できます。TaxOntOy・TopOntoLogy に残る既存コピーの `vendor.lock.json` は、採用した版の来歴を記録します。
 
 Pages で Mermaid を描画するときは、ビルド時に `knowledgegraph.mermaid_renderer_js()` の戻り値を UTF-8 のモジュールとして一度書き出す。各画面はそのモジュールから `renderDiagram(id, source)` を import する。最初の描画時に固定版の Mermaid を CDN から読み込み、同じページの以後の描画でも使う。
 

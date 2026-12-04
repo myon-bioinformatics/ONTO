@@ -53,6 +53,44 @@ class Launcher(unittest.TestCase):
             self.assertEqual(onto.main(["exchange", *args]), 7)
         self.assertEqual(json.loads(out.getvalue()), {"nodes": [], "rels": []})
 
+    def test_public_cli_and_api_work_without_checkout_helpers(self):
+        source = Path(__file__).resolve().parents[1]
+        graph = {"nodes": [{"id": "before", "type": "Step"}, {"id": "after", "type": "Step"}],
+                 "edges": [{"source": "before", "relation": "next", "target": "after"}]}
+        order = {"order": ["before", "after"], "cycle": None}
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "ontolib").mkdir()
+            for name in ("onto.py", "ontolib/__init__.py", "ontolib/knowledgegraph.py",
+                         "ontolib/ontology.py", "ontolib/typed_graph.py", "ontolib/shacl.py"):
+                (root / name).write_bytes((source / name).read_bytes())
+            result = run_cli(root / "onto.py", "order", "-", cwd=root,
+                             python_options=("-E", "-s", "-S"), stdin=json.dumps(graph), timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), order)
+
+            script = (
+                "import json, sys\n"
+                "sys.path.insert(0, '.')\n"
+                "from ontolib import knowledgegraph, ontology, typed_graph, shacl\n"
+                "graph = json.load(sys.stdin)\n"
+                "typed = typed_graph.Graph()\n"
+                "for node in graph['nodes']:\n"
+                "    typed.add(node['id'], node['type'])\n"
+                "for edge in graph['edges']:\n"
+                "    typed.link(edge['source'], edge['relation'], edge['target'])\n"
+                "typed.validate()\n"
+                "print(json.dumps({'order': knowledgegraph.topological_order(graph['edges']),\n"
+                "    'violations': ontology.violations(graph, {'next': (('Step',), 'Step')}),\n"
+                "    'reachable': typed.traverse('before')}))\n"
+            )
+            result = cli_args.run_command(
+                cli_args.Command((sys.executable, "-I", "-S", "-c", script)),
+                cwd=root, stdin=json.dumps(graph), timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout),
+                             {"order": order, "violations": [], "reachable": ["after"]})
+
     def test_query_engine_uses_only_the_canonical_package(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
