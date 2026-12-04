@@ -38,13 +38,16 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         job = fleet.workflow_job(ROOT, "consumer")
         for expected in ("id: stdlib", "uv run --no-project python -S -m unittest discover -s tests -v",
                          "if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}", "uv run --no-project --python \"${{ matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml",
-                         "uv run --no-project python -S scripts/ci_checks.py consumer-unittest",
-                         "if: ${{ !cancelled() && (steps.installed_tests.outcome == 'success' || steps.installed_tests.outcome == 'failure') }}",
                          "uv run --no-project python -S scripts/ci_checks.py consumer-junit"):
             self.assertIn(expected, job)
         script = (ROOT / "scripts/ci_checks.py").read_text(encoding="utf-8")
         self.assertIn('"pytest==9.1.1"', script)
         self.assertIn("--junitxml={junit}", script)
+        self.assertNotIn("consumer-unittest", job)
+        self.assertNotIn("consumer-unittest", script)
+        self.assertNotIn("def _run(", script)
+        self.assertIn("check=True", script)
+        self.assertEqual(job.count("scripts/ci_checks.py consumer-junit"), 1)
         self.assertNotIn("continue-on-error: true", job)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         for expected in ("if: ${{ !cancelled() }}", "name: junit-py${{ matrix.python }}",
@@ -68,3 +71,18 @@ class SharedJUnitHandoffTests(unittest.TestCase):
             for report in ("junit.xml", "consumer.xml"):
                 self.assertIn(f"junit-py{version}/{report}", collector)
         self.assertNotIn(": write", collector)
+
+
+class SharedCommandTests(unittest.TestCase):
+    def test_checked_consumer_runner_reports_exit_and_stdin(self):
+        from runpy import run_path
+        import subprocess
+        import sys
+        module = run_path(str(ROOT / "scripts/ci_checks.py"))
+        command, run = module["Command"], module["run_command"]
+        result = run(command([sys.executable, "-c", "import sys; print(sys.stdin.read())"]),
+                     stdin="exact", check=True, capture=True)
+        self.assertEqual(result.stdout.strip(), "exact")
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            run(command([sys.executable, "-c", "raise SystemExit(7)"]), check=True)
+        self.assertEqual(failure.exception.returncode, 7)

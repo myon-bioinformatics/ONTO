@@ -61,11 +61,7 @@ jobs:
         run: uv run --no-project python -S scripts/ci_checks.py consumer-build --python "${{ matrix.python }}"
       - name: Query RDF using the optional graph module
         run: uv run --no-project python -S scripts/ci_checks.py consumer-query
-      - name: Test the installed optional API
-        id: installed_tests
-        run: uv run --no-project python -S scripts/ci_checks.py consumer-unittest
-      - name: Publish native JUnit from the installed optional API
-        if: ${{ !cancelled() && (steps.installed_tests.outcome == 'success' || steps.installed_tests.outcome == 'failure') }}
+      - name: Test the installed optional API and publish native JUnit
         run: uv run --no-project python -S scripts/ci_checks.py consumer-junit
       - name: Check installed ONTO delegation to OTL entailment
         run: uv run --no-project python -S scripts/ci_checks.py consumer-entails
