@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import knowledgegraph as kg
+from ontolib import knowledgegraph as kg
 
 
 _OTL_URL = "https://github.com/myon-bioinformatics/OnTautoLogy.git"
@@ -38,7 +38,7 @@ def _otl(args):
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ["exchange"]:
-        import ontology
+        from ontolib import ontology
 
         try:
             return ontology.main(args[1:], prog="onto exchange")
@@ -95,7 +95,7 @@ def main(argv=None):
         return 0
     try:
         if args.action in ("owl", "shacl"):
-            import ontology
+            from ontolib import ontology
             rdf = ontology.read_graph(args.graph)
             if args.action == "owl":
                 result = ontology.named_axioms(rdf)

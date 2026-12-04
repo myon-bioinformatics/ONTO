@@ -6,8 +6,8 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
-import knowledgegraph as kg
-import ontology
+from ontolib import knowledgegraph as kg
+from ontolib import ontology
 
 ROOT = Path(__file__).resolve().parents[1]
 

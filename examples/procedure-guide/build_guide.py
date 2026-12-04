@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-import knowledgegraph
-import ontology
+from ontolib import knowledgegraph
+from ontolib import ontology
 
 ALLOWED = {"reported-done", "done", "reported-approved", "done-receipt-unverified", "unverified"}
 SENSITIVE_KEYS = {"address", "email", "phone", "full_name", "bank_account", "raw_message", "line_id"}

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import knowledgegraph as kg
+from ontolib import knowledgegraph as kg
 
 TEXTS = {"ModuleNotFoundError": "ModuleNotFoundError No module named モジュールが見つからない",
          "ImportError": "ImportError cannot import name インポートできない",

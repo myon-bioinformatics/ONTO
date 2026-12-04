@@ -3,7 +3,7 @@ name: Pinned lexical TF-cap evaluation
 on:
   pull_request:
     paths:
-      - "knowledgegraph.py"
+      - "ontolib/knowledgegraph.py"
       - "tests/test_kg_vectors.py"
       - "tests/evaluate_doc_tf_cap.py"
       - "docs/lexical-frequency-saturation.md"

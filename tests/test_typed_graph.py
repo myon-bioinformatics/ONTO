@@ -7,7 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from typed_graph import CycleError, Graph, GraphError, aggregate, dependency_order
+from ontolib.typed_graph import (
+    CycleError, Graph, GraphError, aggregate, dependency_order, execution_conformance,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -66,10 +68,60 @@ class TypedGraphContract(unittest.TestCase):
         with self.assertRaises(CycleError):
             dependency_order({"a": {"b"}, "b": {"a"}})
 
+
+    def test_execution_conformance_by_id_and_dependency_not_declaration_order(self):
+        g = Graph()
+        for name in ("join", "left", "right"):
+            g.add(name, "Step")
+        g.link("join", "depends", "left")
+        g.link("join", "depends", "right")
+
+        def report(*events, verified=()):
+            return execution_conformance(
+                g, [{"id": nid, "status": status} for nid, status in events],
+                step_type="Step", dependency_predicate="depends",
+                verified_restorations=verified)
+
+        for a, b in (("left", "right"), ("right", "left")):
+            with self.subTest(order=(a, b)):
+                result = report((a, "completed"), (b, "completed"), ("join", "completed"))
+                self.assertTrue(result["passed"], result)
+                self.assertEqual(result["satisfied_ids"], ["join", "left", "right"])
+        result = report(("left", "restored"), ("right", "completed"), ("join", "completed"),
+                        verified=("left",))
+        self.assertTrue(result["passed"], result)
+        result = report(("left", "restored"), ("right", "completed"), ("join", "completed"))
+        self.assertFalse(result["passed"])
+        self.assertEqual([f["kind"] for f in result["findings"]],
+                         ["unverified_restoration", "prerequisites_unsatisfied"])
+        for events, expected in (
+            ((("join", "completed"), ("left", "completed"), ("right", "completed")),
+             "prerequisites_unsatisfied"),
+            ((("left", "completed"), ("left", "completed")), "duplicate_id"),
+            ((("wrong-id", "completed"),), "unexpected_id"),
+            ((("left", "failed"),), "failed"),
+            ((("left", "skipped"),), "skipped"),
+        ):
+            with self.subTest(events=events):
+                result = report(*events)
+                self.assertFalse(result["passed"])
+                self.assertEqual(result["findings"][0]["kind"], expected)
+        result = report()
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["missing_ids"], ["join", "left", "right"])
+        with self.assertRaises(ValueError):
+            report(("left", "unknown"))
+        with self.assertRaises(ValueError):
+            report(verified=("unrelated",))
+        g.link("left", "depends", "join")
+        with self.assertRaises(CycleError):
+            report()
+
     def test_self_contained_implementation_under_isolation(self):
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "typed_graph.py"
-            target.write_bytes((ROOT / "typed_graph.py").read_bytes())
+            target.write_bytes((ROOT / "ontolib/typed_graph.py").read_bytes())
             script = (
                 "import sys; sys.path.insert(0,'.'); import typed_graph as t;"
                 "g=t.Graph();g.add('x','Node');g.add('y','Node');g.link('x','child','y');"

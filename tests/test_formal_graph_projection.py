@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import ontology
+from ontolib import ontology
 
 try:
     from rdflib import BNode, Graph, Literal, URIRef, XSD

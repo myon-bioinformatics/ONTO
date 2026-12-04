@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
 
-import ontology
+from ontolib import ontology
 
 try:
     import rdflib

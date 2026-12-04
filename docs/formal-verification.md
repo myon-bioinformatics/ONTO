@@ -1,7 +1,7 @@
 # RDF statement と JSON グラフの情報保持
 
 [`formal/GraphProjection.lean`](../formal/GraphProjection.lean) は、
-[`ontology.py::graph_json`](../ontology.py) が N3 表記の statement を JSON の
+[`ontolib/ontology.py::graph_json`](../ontolib/ontology.py) が N3 表記の statement を JSON の
 ノード・有向関係へ投影する部分をモデル化する。元の subject・predicate・object を
 区別したまま保持すること、関係の両端が必ずノードとして存在すること、生成した
 グラフの構造比較と元の statement 集合の比較が対応することを証明する。
@@ -108,7 +108,7 @@ JSON から RDF へ戻す汎用インポーターは今回の証明対象に含�
 現行 ONTO の JSON 出力に対応する汎用 JSON→TTL API はまだない。
 
 字句上同じ RDF term を保持する保証と、値の同一性は区別が必要になる。
-DB 行→RDF の復元では `ontology.py::_statement_from_row()` が既存の Turtle パーサーを
+DB 行→RDF の復元では `ontolib/ontology.py::_statement_from_row()` が既存の Turtle パーサーを
 局所 sink から呼び、`Literal(..., normalize=False)` で復元する。整数の `"01"`・`"+1"`・
 `"1"` は値が同じでも別 term として保持し、誤って重複関係とは判定しない。
 グローバルな `rdflib.NORMALIZE_LITERALS` の設定は変更しない。

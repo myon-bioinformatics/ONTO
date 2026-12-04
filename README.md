@@ -8,7 +8,7 @@
 
 ## 役割
 
-- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とグラフそのものの操作**に専念し、正本は [ontology.py](ontology.py) と [knowledgegraph.py](knowledgegraph.py) に置く。**Cypher/SPARQLの生成・発行・データ取得は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** に委譲する。
+- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とグラフそのものの操作**に専念し、正本は [ontolib/ontology.py](ontolib/ontology.py) と [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) に置く。**Cypher/SPARQLの生成・発行・データ取得は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** に委譲する。
 - 更新は末端（孫）のリポジトリから。ONTO はそれを集めてリンクする
 
 ## 紐付け先
@@ -25,10 +25,10 @@
 
 ### 型付き有向グラフ・隣接探索（stdlib-only）
 
-[`typed_graph.py`](typed_graph.py) は、型付きノードと述語付きの有向辺を**挿入順を保って**構築する汎用APIです。ノードID衝突・参照先欠落は明示的に失敗します。
+[`ontolib/typed_graph.py`](ontolib/typed_graph.py) は、型付きノードと述語付きの有向辺を**挿入順を保って**構築する汎用APIです。ノードID衝突・参照先欠落は明示的に失敗します。
 `Graph.add/link/validate/out/inc/reverse_index/traverse/of_type`、`aggregate`、`dependency_order` を公開します。
 Python標準ライブラリだけを用いる単一ファイルで、利用側は固定コミットの同一内容を vendor し、独自のグラフ核を重複実装しません。
-従来の `knowledgegraph.py` は辞書構造の非破壊的加工・検索・Mermaidを提供し、`typed_graph.py` は**構築中の可変グラフと挿入順付き照合**を担当します。
+従来の `ontolib/knowledgegraph.py` は辞書構造の非破壊的加工・検索・Mermaidを提供し、`ontolib/typed_graph.py` は**構築中の可変グラフと挿入順付き照合**を担当します。
 これは新しい互換レイヤーではありません。
 
 ## パス解決の正本
@@ -39,11 +39,13 @@ Python標準ライブラリだけを用いる単一ファイルで、利用側�
 
 ## 共通 Python API
 
+`onto.py` が唯一の CLI 入口。実装の正本は `ontolib/` に置き、ルートに旧モジュールや互換ラッパーを置かない。各実装ファイルは必要なものだけ固定コミットから単独 vendor できる。
+
 checkout を `uv pip install .` で導入すると、どのプロジェクトからも次の入口を使えます。
 
 ```python
-import ontology
-import knowledgegraph
+from ontolib import ontology
+from ontolib import knowledgegraph
 ```
 
 [分類例](examples/shared_taxonomy.py) は同じグラフで語彙検査・循環検出・Mermaid 表示を行います。
@@ -91,11 +93,11 @@ hits = knowledgegraph.numeric_search(
 
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
-[knowledgegraph.py](knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
+[ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
 `nodes`/`edges` JSON を生成・絞り込み・回転・部分マスク・意図的な欠陥注入に利用できます。
 関係の向きと描画の回転は異なり、`rotate_graph` は配置座標を回すだけで辺を逆転させません。
 操作は入力を変更せずコピーを返し、`perturb_graph` はCIの負例を明示的に作るためのものです。
-主語述語の論理的妥当性は別途 `ontology.py` とOnTautoLogyで検証します。
+主語述語の論理的妥当性は別途 `ontolib/ontology.py` とOnTautoLogyで検証します。
 
 ```sh
 python -S onto.py build graph.json
@@ -113,7 +115,7 @@ python -S onto.py mermaid graph.json --focus food:a
 `concept_view(graph)` は、既存の `nodes` / `edges` を、共通する概念と個別の関係記録を中心に表示できる形へ変換します。たとえばリポジトリ間の実行・テスト・証跡の関係に対して、呼び出し元が根拠のある概念IDを `topics` で指定します。
 
 ```python
-from knowledgegraph import concept_view
+from ontolib.knowledgegraph import concept_view
 
 view = concept_view({
     "nodes": [
@@ -150,7 +152,7 @@ python -S onto.py concept-memberships graph.json --topic command
 
 ## 🔎 クエリ言語の実行はQueRyu
 
-ONTОの `ontology.py` はRDFの型・語彙・N3字句の読み書きを担当します。
+ONTОの `ontolib/ontology.py` はRDFの型・語彙・N3字句の読み書きを担当します。
 Cypherの生成、Neo4j・ArcadeDBへの送受信、SPARQL SELECTの実行は
 [QueRyuのgraph_query.py](https://github.com/myon-bioinformatics/QueRyu/blob/main/queryulib/graph_query.py)に委譲します。
 `ontology.transfer()` と `onto exchange` はRDF境界の入口として維持し、クエリ処理が必要なときだけQueRyuが必要です。
@@ -166,7 +168,7 @@ PYTHONPATH=../QueRyu python -S onto.py exchange query graph.ttl 'SELECT ?s ?p ?o
 
 ## 🦉 OWL と SHACL の責務
 
-- **OWL/RDFS公理の正本はONTOの `ontology.py`**。`named_axioms(graph)` は `rdfs:subClassOf`、`owl:equivalentClass`、`owl:disjointWith` など名前付きIRI間の公理をRDFから抽出します。複雑な匿名クラス式は黙って捨てずエラーにします。**推論器でもOWL 2全仕様のパーサでもありません**。OWL importsは自動取得しません。
+- **OWL/RDFS公理の正本はONTOの `ontolib/ontology.py`**。`named_axioms(graph)` は `rdfs:subClassOf`、`owl:equivalentClass`、`owl:disjointWith` など名前付きIRI間の公理をRDFから抽出します。複雑な匿名クラス式は黙って捨てずエラーにします。**推論器でもOWL 2全仕様のパーサでもありません**。OWL importsは自動取得しません。
 - **SHACLのCLI入口は `onto.py shacl`、検証実装は `ontolib/shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ `onto-shared[shacl]` の `pyshacl` を使用。入力のRDFグラフとshapesグラフを突き合わせ、違反の有無と結果をJSONで返します。既定は推論なし・importなし。未導入時は成功扱いにせず明示的に停止します。
 - **OWL/SWRLに基づく推論と反例の探索はOnTautoLogy**。既存の命題論理エンジンとOWL 2 DL/SWRLの完全実装は同じではありません。未対応規則を黙って論理的帰結と見なさない方針です。
 - **Cypher/SPARQLのクエリ生成・発行と取得はQueRyu**。ONTOはRDFの語彙、字句・公理の表現とグラフの操作に専念します。
@@ -184,7 +186,7 @@ python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl
 
 ## RDF・プロパティグラフの入出力
 
-[ontology.py](ontology.py) はRDF字句を読み込み、エンコード・デコードを担当します。Cypher/SPARQLの生成・実行とDB送受信はQueRyuが担当します。
+[ontolib/ontology.py](ontolib/ontology.py) はRDF字句を読み込み、エンコード・デコードを担当します。Cypher/SPARQLの生成・実行とDB送受信はQueRyuが担当します。
 `uv pip install '.[exchange]'` で追加できます。保存済み RDF の照会は DB を起動せずに実行できます。
 
 ```sh
@@ -239,7 +241,7 @@ JSON のノード・有向関係へ移す際の情報保持を Lean で証明し
 
 [ONTO の利用ガイド](https://myon-bioinformatics.github.io/ONTO/)（🎞 GIF デモ / 🧩 機能一覧）は、データだけの `docs/guide.page.json` を親の `reusable-pages-static.yml` が固定版の PySaiyanWeBoo で描きます。
 
-![knowledgegraph.py で分類を Mermaid の図にし、順序と循環を出す](docs/assets/graphs.gif)
+![ontolib/knowledgegraph.py で分類を Mermaid の図にし、順序と循環を出す](docs/assets/graphs.gif)
 
 GIF は BrowserTestKit の `evidence_gif.py` で撮りました（受領票 [`docs/assets/graphs.json`](docs/assets/graphs.json)）。
 

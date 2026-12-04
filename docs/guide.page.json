@@ -11,7 +11,7 @@
       "items": [
         "🕸 オントロジー",
         "📚 オントロジーの索引",
-        "🐍 ontology.py · knowledgegraph.py · onto.py"
+        "🐍 ontolib/ontology.py · ontolib/knowledgegraph.py · onto.py"
       ]
     },
     {
@@ -102,7 +102,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "import ontology\nontology.violations(graph, vocabulary)"
+                      "text": "from ontolib import ontology\nontology.violations(graph, vocabulary)"
                     }
                   ]
                 },
@@ -113,7 +113,7 @@
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "import knowledgegraph  # QueRyu の knowledgegraph.py\nknowledgegraph.graph_mermaid(graph, focus='A')\nknowledgegraph.topological_order(graph['edges'])\nknowledgegraph.relation_cycles(graph['edges'])"
+                      "text": "from ontolib import knowledgegraph\nknowledgegraph.graph_mermaid(graph, focus='A')\nknowledgegraph.topological_order(graph['edges'])\nknowledgegraph.relation_cycles(graph['edges'])"
                     }
                   ]
                 },

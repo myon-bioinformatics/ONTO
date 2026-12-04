@@ -1,9 +1,9 @@
 [
   {
-    "source": "ontology.py"
+    "source": "ontolib/ontology.py"
   },
   {
-    "source": "knowledgegraph.py"
+    "source": "ontolib/knowledgegraph.py"
   },
   {
     "source": "onto.py",
