@@ -363,6 +363,10 @@ class ResolverProfileTests(unittest.TestCase):
                 module = importlib.util.module_from_spec(spec)
                 spec.loader.exec_module(module)
                 self.assertEqual(list(module.ROOTS), root_names)
+                expected = {"ONTO": "--onto-root", "TaxOntOy": "--taxontoy-root", "OnTautoLogy": "--otl-root"}
+                self.assertEqual(module.FLAGS, tuple((expected[name], name) for name in root_names))
+                self.assertEqual([module.ROOTS[name]["flag"] for name in root_names],
+                                 [expected[name] for name in root_names])
                 self.assertEqual(module.ONTO_DIRNAME, dirname)
                 self.assertEqual(set(module.explicit_from_argv([])), set(root_names))
                 self.assertEqual(module.import_roots(), tuple(name for name in root_names if name != "TaxOntOy"))
