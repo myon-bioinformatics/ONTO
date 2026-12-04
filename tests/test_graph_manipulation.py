@@ -7,6 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import knowledgegraph as kg
+import ontology
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -194,6 +195,40 @@ class GraphManipulation(unittest.TestCase):
         failure = subprocess.run([*command[:-4], "absent"], input=json.dumps(self.graph), text=True, capture_output=True)
         self.assertEqual(failure.returncode, 2)
         self.assertEqual(failure.stdout, "")
+
+
+def edge(source, target):
+    return {"source": source, "target": target}
+
+
+class RelationCyclesTests(unittest.TestCase):
+    def test_parent_cycle_is_reported_and_an_acyclic_branch_is_omitted(self):
+        relations = [{"kind": "derived_from", "source": "a:x", "target": "a:y", "lock": "a:r"},
+                     {"kind": "derived_from", "source": "a:y", "target": "a:x", "lock": "a:r"},
+                     {"kind": "derived_from", "source": "b:p", "target": "b:q", "lock": "b:r"}]
+        self.assertEqual(kg.relation_cycles(relations), [["a:x", "a:y", "a:x"]])
+
+    def test_empty_and_a_chain_have_no_cycle(self):
+        self.assertEqual(kg.relation_cycles([]), [])
+        self.assertEqual(kg.relation_cycles([edge("a", "b"), edge("b", "c")]), [])
+
+    def test_self_loop_and_limit(self):
+        self.assertEqual(kg.relation_cycles([edge("x", "x")]), [["x", "x"]])
+        pairs = [edge(a, b) for a, b in ("ab", "ba", "cd", "dc", "ef", "fe")]
+        found = kg.relation_cycles(pairs, limit=2)
+        self.assertEqual(len(found), 2)
+        self.assertTrue(all(c[0] == c[-1] for c in found))
+
+
+class Keys(unittest.TestCase):
+    def test_a_handle_becomes_a_key_only_while_it_is_complete_and_unique(self):
+        rows = [{"id": "a", "run": 1, "job": "x"}, {"id": "b", "run": 1, "job": None}, {"id": "c", "run": 2, "job": "x"}]
+        report = ontology.key_report(rows, [("id",), ("run",), ("job",), ("run", "id")])
+        self.assertEqual([report[k]["verdict"] for k in ("id", "run", "job", "run+id")], ["key", "collides", "incomplete", "key"])
+        again = ontology.key_report(rows + [dict(rows[0])], [("id",)])["id"]
+        self.assertEqual((again["verdict"], again["repeats"], again["collisions"]), ("repeat", 1, 0))
+        broken = ontology.key_report(rows + [{"id": "a", "run": 9, "job": "y"}], [("id",)])["id"]  # one more entry demotes it
+        self.assertEqual((broken["verdict"], broken["examples"]), ("collides", ["a"]))
 
 
 if __name__ == "__main__":
