@@ -19,3 +19,6 @@ onto = "onto:main"
 [tool.setuptools]
 py-modules = ["ontology", "knowledgegraph", "typed_graph", "onto"]
 packages = ["ontolib"]
+
+[tool.setuptools.package-data]
+ontolib = ["checkout-roots.json"]

@@ -1,17 +1,20 @@
-"""checkout の根を決める ontolib/onto_path.py（標準ライブラリだけ）。このファイルが正本。
+"""Canonical checkout resolution for the ONTO family (standard library only).
 
-子リポジトリは、このファイルを vendors した複製を持つ。複製は新しい版を自分では追わない。
-リポジトリごとの値は下の定数だけで、関数の本体はどの複製でも同じ。
+This exact source is distributed through vendor.lock.json. The adjacent
+checkout-roots.json selects the required roots and whether ONTO is the local
+checkout. Consumers own only that profile, not a fork of the algorithms.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
 
-# この checkout が解決する根。本体は ROOTS と FLAGS だけを読む。
+_PROFILE = json.loads(Path(__file__).with_name("checkout-roots.json").read_text(encoding="utf-8"))
+
 ONTO_ENV = "ONTO_ROOT"
-ONTO_DIRNAME = "."
+ONTO_DIRNAME = _PROFILE["onto_dirname"]
 ONTO_MARKER = "knowledgegraph.py"
 ONTO_MODULES = ("knowledgegraph",)
 ONTO_FLAG = "--onto-root"
@@ -22,26 +25,20 @@ TAXONTOY_MARKER = "otl-relations.json"
 TAXONTOY_MODULES = ()
 TAXONTOY_FLAG = "--taxontoy-root"
 
-ROOTS = {
-    "ONTO": {
-        "env": ONTO_ENV,
-        "dirname": ONTO_DIRNAME,
-        "marker": ONTO_MARKER,
-        "modules": ONTO_MODULES,
-    },
-    "TaxOntOy": {
-        "env": TAXONTOY_ENV,
-        "dirname": TAXONTOY_DIRNAME,
-        "marker": TAXONTOY_MARKER,
-        "modules": TAXONTOY_MODULES,
-    },
+OTL_ENV = "OTL_ROOT"
+OTL_DIRNAME = "OnTautoLogy"
+OTL_MARKER = "tautolib/ontautology_graphs.py"
+OTL_MODULES = ("tautolib.ontautology_graphs",)
+OTL_FLAG = "--otl-root"
+
+_ROOT_SPECS = {
+    "ONTO": {"env": ONTO_ENV, "dirname": ONTO_DIRNAME, "marker": ONTO_MARKER, "modules": ONTO_MODULES},
+    "TaxOntOy": {"env": TAXONTOY_ENV, "dirname": TAXONTOY_DIRNAME, "marker": TAXONTOY_MARKER, "modules": TAXONTOY_MODULES},
+    "OnTautoLogy": {"env": OTL_ENV, "dirname": OTL_DIRNAME, "marker": OTL_MARKER, "modules": OTL_MODULES},
 }
-
-FLAGS = (
-    (ONTO_FLAG, "ONTO"),
-    (TAXONTOY_FLAG, "TaxOntOy"),
-)
-
+_ROOT_FLAGS = {"ONTO": ONTO_FLAG, "TaxOntOy": TAXONTOY_FLAG, "OnTautoLogy": OTL_FLAG}
+ROOTS = {name: _ROOT_SPECS[name] for name in _PROFILE["roots"]}
+FLAGS = tuple((_ROOT_FLAGS[name], name) for name in ROOTS)
 RESOLVED = {}
 
 

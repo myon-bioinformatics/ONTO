@@ -193,6 +193,7 @@ class PathTests(unittest.TestCase):
                 checkout / "ontolib" / "onto_path.py",
                 (_REPO / "ontolib" / "onto_path.py").read_text(encoding="utf-8"),
             )
+            _touch(anchor.with_name("checkout-roots.json"), (_REPO / "ontolib/checkout-roots.json").read_text(encoding="utf-8"))
             _touch(checkout / marker, "own\n")
             self.assertEqual(onto_path.infer_checkout(".", marker, anchor), checkout.resolve())
             self.assertEqual(onto_path.resolve_root("ONTO", anchor=anchor), checkout.resolve())
@@ -343,3 +344,27 @@ class PathTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResolverProfileTests(unittest.TestCase):
+    def test_exact_same_source_supports_each_consumer_profile(self):
+        source = Path(onto_path.__file__).read_text(encoding="utf-8")
+        import json
+        for root_names, dirname in (
+            (["ONTO"], "ONTO"),
+            (["ONTO", "TaxOntOy"], "."),
+            (["ONTO", "TaxOntOy", "OnTautoLogy"], "ONTO"),
+        ):
+            with self.subTest(roots=root_names), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                module_path = _touch(base / "lib" / "onto_path.py", source)
+                _touch(module_path.with_name("checkout-roots.json"), json.dumps({"onto_dirname": dirname, "roots": root_names}))
+                spec = importlib.util.spec_from_file_location("onto_profile_test", module_path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                self.assertEqual(list(module.ROOTS), root_names)
+                self.assertEqual(module.ONTO_DIRNAME, dirname)
+                self.assertEqual(set(module.explicit_from_argv([])), set(root_names))
+                self.assertEqual(module.import_roots(), tuple(name for name in root_names if name != "TaxOntOy"))
+                if "OnTautoLogy" in root_names:
+                    self.assertEqual(module.explicit_from_argv(["--otl-root", "fixture"])["OnTautoLogy"], "fixture")
