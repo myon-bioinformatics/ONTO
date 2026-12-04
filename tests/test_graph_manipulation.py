@@ -221,14 +221,69 @@ class RelationCyclesTests(unittest.TestCase):
 
 
 class Keys(unittest.TestCase):
+    def test_collision_is_visible_even_with_missing_fields(self):
+        rows = [{"id": "a", "value": 1}, {"id": "a", "value": 2}, {}, {"id": None}, {"id": ""}]
+        result = ontology.key_report(rows, [("id",)])["id"]
+        self.assertEqual((result["verdict"], result["collisions"], result["missing"]), ("collides", 1, 3))
+
+    def test_json_types_are_distinct_and_object_order_is_irrelevant(self):
+        values = [1, "1", True, 1.0, False, 0, "False", [1], "[1]", {"a": 1, "b": 2}]
+        rows = [{"id": value} for value in values]
+        result = ontology.key_report(rows, [("id",)])["id"]
+        self.assertEqual((result["verdict"], result["distinct"]), ("key", len(values)))
+        rows.append({"id": {"b": 2, "a": 1}})
+        self.assertEqual(ontology.key_report(rows, [("id",)])["id"]["verdict"], "repeat")
+
+    def test_composite_values_do_not_merge_on_display_separator(self):
+        rows = [{"a": "x+y", "b": "z"}, {"a": "x", "b": "y+z"}, {"a": "x+y", "b": "q"}]
+        result = ontology.key_report(rows, [("a",), ("a", "b")])
+        self.assertEqual(result["a"]["verdict"], "collides")
+        self.assertEqual(result["a+b"]["verdict"], "key")
+
+    def test_repeats_collisions_and_missing_are_counted_independently(self):
+        rows = [{"id": "a"}, {"id": "a"}, {"id": "b", "v": 1}, {"id": "b", "v": 2}, {}]
+        result = ontology.key_report(rows, [("id",)])["id"]
+        self.assertEqual((result["verdict"], result["repeats"], result["collisions"], result["missing"]),
+                         ("collides", 1, 1, 1))
+
+    def test_additional_observations_demote_keys_without_mutating_history(self):
+        rows = [{"id": "a", "source": "one"}]
+        before = ontology.key_report(rows, [("id",), ("id", "source")])
+        rows.append({"id": "a", "source": "two"})
+        after = ontology.key_report(rows, [("id",), ("id", "source")])
+        rows.append({"id": "b"})
+        missing = ontology.key_report(rows, [("id", "source")])
+        self.assertEqual(before["id"]["verdict"], "key")
+        self.assertEqual(after["id"]["verdict"], "collides")
+        self.assertEqual(after["id+source"]["verdict"], "key")
+        self.assertEqual(missing["id+source"]["verdict"], "incomplete")
+
+    def test_empty_observations_do_not_promote_and_candidates_are_unambiguous(self):
+        self.assertEqual(ontology.key_report([], [("id",)])["id"]["verdict"], "incomplete")
+        for candidate in [(), ("id", "id"), ("a+b",), ("",)]:
+            with self.subTest(candidate=candidate), self.assertRaises(ValueError):
+                ontology.key_report([{"id": 1}], [candidate])
+
+    def test_iterator_is_shared_across_candidates_and_input_is_not_changed(self):
+        rows = [{"id": "a", "source": "one"}, {"id": "b", "source": "one"}]
+        original = json.dumps(rows)
+        result = ontology.key_report(iter(rows), [("id",), ("source",)])
+        self.assertEqual(result["source"]["verdict"], "collides")
+        self.assertEqual(json.dumps(rows), original)
+
     def test_a_handle_becomes_a_key_only_while_it_is_complete_and_unique(self):
         rows = [{"id": "a", "run": 1, "job": "x"}, {"id": "b", "run": 1, "job": None}, {"id": "c", "run": 2, "job": "x"}]
         report = ontology.key_report(rows, [("id",), ("run",), ("job",), ("run", "id")])
-        self.assertEqual([report[k]["verdict"] for k in ("id", "run", "job", "run+id")], ["key", "collides", "incomplete", "key"])
+        self.assertEqual([report[k]["verdict"] for k in ("id", "run", "job", "run+id")], ["key", "collides", "collides", "key"])
+        self.assertEqual((report["job"]["collisions"], report["job"]["missing"]), (1, 1))
         again = ontology.key_report(rows + [dict(rows[0])], [("id",)])["id"]
         self.assertEqual((again["verdict"], again["repeats"], again["collisions"]), ("repeat", 1, 0))
         broken = ontology.key_report(rows + [{"id": "a", "run": 9, "job": "y"}], [("id",)])["id"]  # one more entry demotes it
         self.assertEqual((broken["verdict"], broken["examples"]), ("collides", ["a"]))
+
+    def test_identity_refuses_empty_and_preserves_typed_candidates(self):
+        self.assertIsNone(ontology.identity([], [("id",)])["key"])
+        self.assertEqual(ontology.identity([{"id": 1}, {"id": "1"}], [("id",)])["key"], ["id"])
 
 
 if __name__ == "__main__":
