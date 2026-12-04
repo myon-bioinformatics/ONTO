@@ -17,5 +17,5 @@ shacl = ["rdflib>=7", "pyshacl>=0.29"]
 onto = "onto:main"
 
 [tool.setuptools]
-py-modules = ["ontology", "knowledgegraph", "onto"]
+py-modules = ["ontology", "knowledgegraph", "typed_graph", "onto"]
 packages = ["ontolib"]
