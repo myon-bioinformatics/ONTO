@@ -48,6 +48,13 @@ from ontolib.typed_graph import Graph
 
 [ontolib/onto_path.py](ontolib/onto_path.py) と隣の `checkout-roots.json` は、既存の checkout 利用を支える内部補助です。公開 API や新規 vendor の提供対象には含めません。上記の CLI・Python API は、この補助ファイルなしで利用できます。TaxOntOy・TopOntoLogy に残る既存コピーの `vendor.lock.json` は、採用した版の来歴を記録します。
 
+### CI の検証と実行証跡
+
+Python 3.12・3.15 の各環境で wheel を作り、独立した利用側環境へインストールして、全テストを一度だけ実行します。グラフ・語彙・CLI・型付きグラフの標準ライブラリだけの利用は、既存テストが起動する `-S`・`-I` の子プロセスで検証します。RDF・SHACL の任意依存を使うテストも同じ実行に含めます。
+
+実行時に pytest が生成した `reports/consumer.xml` を `junit-py3.12`・`junit-py3.15` に保存します。JUnit を得る目的で同じテスト全体を再実行しません。準備中の失敗は既存の `producer-failed` で申し送りし、証跡欠落を成功やゼロ件へ置き換えません。
+利用側環境の構築が成功すれば、RDF クエリ検証が失敗しても全テストを実行します。RDF クエリ検証が成功すれば、全テストの成否にかかわらず独立した OTL 委譲の検証も続けます。元の失敗はジョブの失敗として残ります。
+
 Pages で Mermaid を描画するときは、ビルド時に `knowledgegraph.mermaid_renderer_js()` の戻り値を UTF-8 のモジュールとして一度書き出す。各画面はそのモジュールから `renderDiagram(id, source)` を import する。最初の描画時に固定版の Mermaid を CDN から読み込み、同じページの以後の描画でも使う。
 
 ### 🧮 ノードを言葉で引く（グラフ付随のベクトル索引）

@@ -36,10 +36,10 @@ class ScriptsDescribeThemselves(unittest.TestCase):
 
 
 class SharedJUnitHandoffTests(unittest.TestCase):
-    def test_source_and_installed_api_publish_real_junit(self):
+    def test_api_roles_share_one_full_suite_and_real_junit(self):
         job = fleet.workflow_job(ROOT, "consumer")
-        for expected in ("id: stdlib", "uv run --no-project python -S -m unittest discover -s tests -v",
-                         "if: ${{ !cancelled() && (steps.stdlib.outcome == 'success' || steps.stdlib.outcome == 'failure') }}", "uv run --no-project --python \"${{ matrix.python }}\" --with pytest==9.1.1 python -m pytest -q tests --junitxml=reports/junit.xml",
+        for expected in ("uv run --no-project python -S scripts/ci_checks.py consumer-build",
+                         "uv run --no-project python -S scripts/ci_checks.py consumer-query",
                          "uv run --no-project python -S scripts/ci_checks.py consumer-junit"):
             self.assertIn(expected, job)
         script = (ROOT / "scripts/ci_checks.py").read_text(encoding="utf-8")
@@ -50,6 +50,14 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertNotIn("def _run(", script)
         self.assertIn("check=True", script)
         self.assertEqual(job.count("scripts/ci_checks.py consumer-junit"), 1)
+        self.assertEqual(script.count('"-m", "pytest"'), 1)
+        self.assertIn('"-I", "-m", "pytest", "--import-mode=append"', script)
+        self.assertNotIn("unittest discover", job)
+        self.assertNotIn("python -m pytest", job)
+        self.assertNotIn("steps.stdlib", job)
+        self.assertNotIn("reports/junit.xml", job)
+        self.assertIn("if: ${{ !cancelled() && steps.consumer_build.outcome == 'success' }}", job)
+        self.assertIn("if: ${{ !cancelled() && steps.consumer_query.outcome == 'success' }}", job)
         self.assertNotIn("continue-on-error: true", job)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         for expected in ("if: ${{ !cancelled() }}", "name: junit-py${{ matrix.python }}",
@@ -70,8 +78,8 @@ class SharedJUnitHandoffTests(unittest.TestCase):
                          "contents: read", "actions: read"):
             self.assertIn(expected, collector)
         for version in ("3.12", "3.15"):
-            for report in ("junit.xml", "consumer.xml"):
-                self.assertIn(f"junit-py{version}/{report}", collector)
+            self.assertIn(f"junit-py{version}/consumer.xml", collector)
+            self.assertNotIn(f"junit-py{version}/junit.xml", collector)
         self.assertNotIn(": write", collector)
 
 

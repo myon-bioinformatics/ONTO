@@ -92,7 +92,11 @@ def cmd_consumer_query(root: Path) -> int:
 
 
 def cmd_consumer_junit(root: Path) -> int:
-    """Install pytest into consumer venv and emit native JUnit XML."""
+    """Run the complete suite once against the installed API, with native JUnit.
+
+    The suite's CLI and standalone-module cases launch their own -S/-I
+    subprocesses; checking that boundary does not require another full run.
+    """
     temp_dir = _temp_dir()
     py = _consumer_python()
     run_command(Command(["uv", "pip", "install", "--python", str(py), "pytest==9.1.1"]), cwd=temp_dir, capture=False, check=True)
