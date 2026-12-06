@@ -57,6 +57,66 @@ class GraphManipulation(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown seed"):
             kg.slice_graph(self.graph, "absent")
 
+    def test_slice_reuses_adjacency_without_losing_edge_evidence(self):
+        from unittest.mock import patch
+
+        graph = {"nodes": [{"id": str(i)} for i in range(8)],
+                 "edges": [{"source": str(i), "target": str(i + 1), "kind": "walk"}
+                           for i in range(7)]}
+        graph["edges"] += [
+            {"source": "0", "target": "1", "kind": "walk", "lock": "repeat"},
+            {"source": "2", "target": "2", "kind": "walk"},
+            {"source": "0", "target": "7", "kind": "other"},
+            {"source": "0", "target": "missing", "kind": "walk"},
+            {"source": "missing", "target": "7", "kind": "walk"},
+        ]
+
+        def reference(seeds, depth, direction, relations):
+            known = {node["id"] for node in graph["nodes"]}
+            reached = set(seeds)
+            frontier = reached.copy()
+            for _ in range(depth):
+                near = set()
+                for edge in graph["edges"]:
+                    if relations is not None and edge["kind"] not in relations:
+                        continue
+                    if direction != "in" and edge["source"] in frontier:
+                        near.add(edge["target"])
+                    if direction != "out" and edge["target"] in frontier:
+                        near.add(edge["source"])
+                frontier = (near & known) - reached
+                reached.update(frontier)
+            return {"nodes": [n for n in graph["nodes"] if n["id"] in reached],
+                    "edges": [e for e in graph["edges"] if e["source"] in reached
+                              and e["target"] in reached
+                              and (relations is None or e["kind"] in relations)]}
+
+        before = deepcopy(graph)
+        for seeds in (["0"], ["4", "7"]):
+            for depth in (0, 1, 4, 10):
+                for direction in ("in", "out", "both"):
+                    for relations in (None, ["walk"], []):
+                        with self.subTest(seeds=seeds, depth=depth, direction=direction, relations=relations):
+                            self.assertEqual(kg.slice_graph(graph, seeds, depth=depth,
+                                                           direction=direction, relations=relations),
+                                             reference(seeds, depth, direction, relations))
+        self.assertEqual(graph, before)
+
+        class CountedEdges(list):
+            scans = 0
+
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+
+        # Isolate traversal from the separately retained graph validation/copy.
+        prepared = deepcopy(graph)
+        edges = prepared["edges"] = CountedEdges(prepared["edges"])
+        with patch.object(kg, "_graph_copy", return_value=prepared):
+            result = kg.slice_graph(graph, "0", depth=6, direction="out", relations=["walk"])
+        self.assertEqual(result, reference(["0"], 6, "out", ["walk"]))
+        self.assertEqual(edges.scans, 2)  # adjacency preparation and ordered projection
+
     def test_mask_preserves_identity_and_edges(self):
         result = kg.mask_graph(self.graph, node_ids=["A"], keys=["name"], replacement="***")
         self.assertEqual(result["nodes"][0]["name"], "***")
