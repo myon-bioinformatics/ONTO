@@ -1,5 +1,6 @@
 """Resolution order, markers, and errors for the canonical ontolib/onto_path.py."""
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -345,50 +346,118 @@ class PathTests(unittest.TestCase):
 
 
 
-class ResolverProfileTests(unittest.TestCase):
-    def test_exact_same_source_supports_each_consumer_profile(self):
-        source = Path(onto_path.__file__).read_text(encoding="utf-8")
-        import json
-        for root_names, dirname in (
-            (["ONTO"], "ONTO"),
-            (["ONTO", "TaxOntOy"], "."),
-            (["ONTO", "TaxOntOy", "OnTautoLogy"], "ONTO"),
-        ):
-            with self.subTest(roots=root_names), tempfile.TemporaryDirectory() as tmp:
-                base = Path(tmp)
-                module_path = _touch(base / "lib" / "onto_path.py", source)
-                _touch(module_path.with_name("checkout-roots.json"), json.dumps({"onto_dirname": dirname, "roots": root_names}))
-                spec = importlib.util.spec_from_file_location("onto_profile_test", module_path)
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
-                self.assertEqual(list(module.ROOTS), root_names)
-                expected = {"ONTO": "--onto-root", "TaxOntOy": "--taxontoy-root", "OnTautoLogy": "--otl-root"}
-                self.assertEqual(module.FLAGS, tuple((expected[name], name) for name in root_names))
-                self.assertEqual([module.ROOTS[name]["flag"] for name in root_names],
-                                 [expected[name] for name in root_names])
-                self.assertEqual(module.ONTO_DIRNAME, dirname)
-                self.assertEqual(set(module.explicit_from_argv([])), set(root_names))
-                self.assertEqual(module.import_roots(), tuple(name for name in root_names if name != "TaxOntOy"))
-                if "OnTautoLogy" in root_names:
-                    self.assertEqual(module.explicit_from_argv(["--otl-root", "fixture"])["OnTautoLogy"], "fixture")
+def _load_profile(root, dirname, names):
+    """Load the canonical source with an isolated consumer checkout profile."""
+    source = (_REPO / "ontolib" / "onto_path.py").read_text(encoding="utf-8")
+    path = _touch(root / "lib" / "onto_path.py", source)
+    _touch(path.with_name("checkout-roots.json"),
+           json.dumps({"onto_dirname": dirname, "roots": names}))
+    spec = importlib.util.spec_from_file_location("_onto_consumer_resolver", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-class ConsumerResolverMutationTests(unittest.TestCase):
-    """Exercise the exact ONTO source under the TaxOntOy vendor profile."""
-
+class ResolverFixture(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ))
         for key in ("ONTO_ROOT", "TAXONTOY_ROOT", "OTL_ROOT", "ONTO_CHECKOUT"):
             os.environ.pop(key, None)
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.object(sys, "path", sys.path.copy()))
-        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        source = (_REPO / "ontolib" / "onto_path.py").read_text(encoding="utf-8")
-        path = _touch(root / "onto_path.py", source)
-        _touch(path.with_name("checkout-roots.json"), '{"onto_dirname":"ONTO","roots":["ONTO"]}')
-        spec = importlib.util.spec_from_file_location("_onto_consumer_resolver", path)
-        self.resolver = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.resolver)
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def load_profile(self, names, dirname="ONTO"):
+        return _load_profile(self.root, dirname, names)
+
+
+class ResolverProfileTests(ResolverFixture):
+    def test_exact_same_source_supports_each_consumer_profile(self):
+        for index, (names, dirname) in enumerate((
+            (["ONTO"], "ONTO"),
+            (["ONTO", "TaxOntOy"], "."),
+            (["ONTO", "TaxOntOy", "OnTautoLogy"], "ONTO"),
+        )):
+            with self.subTest(roots=names):
+                module = _load_profile(self.root / str(index), dirname, names)
+                self.assertEqual(list(module.ROOTS), names)
+                expected = {"ONTO": "--onto-root", "TaxOntOy": "--taxontoy-root", "OnTautoLogy": "--otl-root"}
+                self.assertEqual(module.FLAGS, tuple((expected[name], name) for name in names))
+                self.assertEqual([module.ROOTS[name]["flag"] for name in names],
+                                 [expected[name] for name in names])
+                self.assertEqual(module.ONTO_DIRNAME, dirname)
+                self.assertEqual(set(module.explicit_from_argv([])), set(names))
+                self.assertEqual(module.import_roots(), tuple(name for name in names if name != "TaxOntOy"))
+                if "OnTautoLogy" in names:
+                    self.assertEqual(module.explicit_from_argv(["--otl-root", "fixture"])["OnTautoLogy"], "fixture")
+
+    def test_consumer_resolution_layouts_and_errors(self):
+        for index, names in enumerate((["ONTO"], ["ONTO", "TaxOntOy", "OnTautoLogy"])):
+            with self.subTest(roots=names):
+                base = self.root / str(index)
+                module = _load_profile(base / "consumer", "ONTO", names)
+                self.assertEqual(module._anchor_dir(None), base / "consumer")
+                own = base / "dot" / "checkout"
+                marker = _touch(own / module.ONTO_MARKER)
+                _touch(own.parent / module.ONTO_MARKER)
+                self.assertEqual(module.infer_checkout(".", module.ONTO_MARKER, own), own)
+                marker.unlink()
+                self.assertEqual(module.infer_checkout(".", module.ONTO_MARKER, own), own.parent)
+                for name, spec in module.ROOTS.items():
+                    with self.subTest(name=name), patch.dict(os.environ):
+                        child = base / "child" / spec["dirname"]
+                        _touch(child / spec["marker"])
+                        anchor = _touch(child.parent / "tool.py", "")
+                        self.assertEqual(module.resolve_root(name, anchor=anchor), child)
+                        self.assertEqual(module.marker_file(name, anchor=anchor), child / spec["marker"])
+                        ancestor = base / "ancestor" / spec["dirname"]
+                        _touch(ancestor / spec["marker"])
+                        deep = _touch(ancestor.parent / "vendor" / "consumer" / "tool.py", "")
+                        self.assertEqual(module.resolve_root(name, anchor=deep), ancestor)
+                        self.assertEqual(module.resolve_root(name, anchor=deep.parent), ancestor)
+                        os.environ[spec["env"]] = str(child)
+                        with self.assertRaises(module.RootError) as error:
+                            module.resolve_root(name, " ", anchor=deep)
+                        self.assertIn(spec["env"], str(error.exception))
+                        self.assertNotIn(str(child), str(error.exception))
+                        os.environ[spec["env"]] = " \t "
+                        self.assertEqual(module.resolve_root(name, anchor=deep), ancestor)
+                        os.environ.pop(spec["env"], None)
+                        with self.assertRaises(module.RootError) as error:
+                            module.resolve_root(name, anchor=base / "alone" / "tool.py")
+                        self.assertIn(spec["env"] + "= を渡す", str(error.exception))
+                        self.assertIn(spec["marker"], str(error.exception))
+
+    def test_consumer_flags_forms_stop_and_missing_values(self):
+        for index, names in enumerate((["ONTO"], ["ONTO", "TaxOntOy", "OnTautoLogy"])):
+            module = _load_profile(self.root / str(index), "ONTO", names)
+            blank = dict.fromkeys(names)
+            self.assertEqual(module.explicit_from_argv([]), blank)
+            for flag, name in module.FLAGS:
+                with self.subTest(flag=flag, roots=names):
+                    for args, expected in (
+                        ([flag, "/first"], "/first"),
+                        ([flag + "=/first"], "/first"),
+                        ([flag + "=/first", flag, "/second"], "/second"),
+                        ([flag, "/first", flag, "/second"], "/second"),
+                        ([flag + "="], ""),
+                    ):
+                        self.assertEqual(module.explicit_from_argv(args), {**blank, name: expected})
+                    self.assertEqual(module.explicit_from_argv(["--", flag, "/ignored"]), blank)
+                    self.assertEqual(module.explicit_from_argv([flag + "-extra", "/ignored"]), blank)
+                    with self.assertRaises(module.RootError) as error:
+                        module.explicit_from_argv([flag])
+                    self.assertIn(module.ROOTS[name]["env"], str(error.exception))
+            argv = [flag + "=/" + name for flag, name in module.FLAGS]
+            self.assertEqual(module.explicit_from_argv(argv), {name: "/" + name for name in names})
+
+
+class ConsumerResolverMutationTests(ResolverFixture):
+    """Exercise the exact ONTO source under the TaxOntOy vendor profile."""
+
+    def setUp(self):
+        super().setUp()
+        self.resolver = self.load_profile(["ONTO"])
 
     def load_path_mutant(self, old, new):
         source = Path(self.resolver.__file__).read_text(encoding="utf-8")
