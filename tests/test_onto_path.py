@@ -344,9 +344,6 @@ class PathTests(unittest.TestCase):
                 self.assertIn(name, str(raised.exception))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class ResolverProfileTests(unittest.TestCase):
     def test_exact_same_source_supports_each_consumer_profile(self):
@@ -374,3 +371,327 @@ class ResolverProfileTests(unittest.TestCase):
                 self.assertEqual(module.import_roots(), tuple(name for name in root_names if name != "TaxOntOy"))
                 if "OnTautoLogy" in root_names:
                     self.assertEqual(module.explicit_from_argv(["--otl-root", "fixture"])["OnTautoLogy"], "fixture")
+
+
+class ConsumerResolverMutationTests(unittest.TestCase):
+    """Exercise the exact ONTO source under the TaxOntOy vendor profile."""
+
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ))
+        for key in ("ONTO_ROOT", "TAXONTOY_ROOT", "OTL_ROOT", "ONTO_CHECKOUT"):
+            os.environ.pop(key, None)
+        self.enterContext(patch.dict(sys.modules))
+        self.enterContext(patch.object(sys, "path", sys.path.copy()))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source = (_REPO / "ontolib" / "onto_path.py").read_text(encoding="utf-8")
+        path = _touch(root / "onto_path.py", source)
+        _touch(path.with_name("checkout-roots.json"), '{"onto_dirname":"ONTO","roots":["ONTO"]}')
+        spec = importlib.util.spec_from_file_location("_onto_consumer_resolver", path)
+        self.resolver = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.resolver)
+
+    def load_path_mutant(self, old, new):
+        source = Path(self.resolver.__file__).read_text(encoding="utf-8")
+        self.assertEqual(source.count(old), 1, old)
+        spec = importlib.util.spec_from_loader("_onto_consumer_mutant", loader=None)
+        module = importlib.util.module_from_spec(spec)
+        module.__file__ = self.resolver.__file__
+        exec(compile(source.replace(old, new, 1), "<onto_consumer_mutant>", "exec"), module.__dict__)
+        return module
+
+    def touch(self, path, text="marker\n"):
+        _touch(path, text)
+        if path.name == "knowledgegraph.py" and path.parent.name == "ontolib":
+            (path.parent / "__init__.py").touch()
+        return path
+
+    def forget_onto_module(self):
+        sys.modules.pop(self.resolver.ONTO_MODULES[0], None)
+        sys.modules.pop("ontolib", None)
+
+    def test_swapped_explicit_and_env_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    chosen = _explicit_text(explicit)\n"
+            "    if chosen is not None:\n"
+            "        if chosen == \"\":\n"
+            "            raise RootError(_missing(label, env_name, marker))\n"
+            "        return _require_marker(chosen, marker, env_name, label)\n"
+            "    chosen = _env_text(env_name)\n",
+            "    chosen = _env_text(env_name)\n"
+            "    if chosen is not None:\n"
+            "        if chosen == \"\":\n"
+            "            raise RootError(_missing(label, env_name, marker))\n"
+            "        return _require_marker(chosen, marker, env_name, label)\n"
+            "    chosen = _explicit_text(explicit)\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            explicit = root / "explicit"
+            via_env = root / "env"
+            self.touch(explicit / self.resolver.ONTO_MARKER, "explicit\n")
+            self.touch(via_env / self.resolver.ONTO_MARKER, "env\n")
+            anchor = self.touch(root / "tool.py", "")
+            with patch.dict(os.environ, {self.resolver.ONTO_ENV: str(via_env)}):
+                self.assertEqual(self.resolver.resolve_root("ONTO", explicit, anchor=anchor), explicit.resolve())
+                self.assertEqual(mutant.resolve_root("ONTO", explicit, anchor=anchor), via_env.resolve())
+
+    def test_blank_explicit_falling_through_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    if not text:\n        return \"\"\n",
+            "    if not text:\n        return None\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            via_env = Path(tmp) / "env"
+            self.touch(via_env / self.resolver.ONTO_MARKER)
+            anchor = self.touch(Path(tmp) / "tool.py", "")
+            with patch.dict(os.environ, {self.resolver.ONTO_ENV: str(via_env)}):
+                with self.assertRaises(self.resolver.RootError):
+                    self.resolver.resolve_root("ONTO", " ", anchor=anchor)
+                self.assertEqual(mutant.resolve_root("ONTO", " ", anchor=anchor), via_env.resolve())
+
+    def test_skipping_the_marker_check_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    if not (path / marker).is_file():\n",
+            "    if False and not (path / marker).is_file():\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "empty"
+            bad.mkdir()
+            with self.assertRaises(self.resolver.RootError):
+                self.resolver.resolve_root("ONTO", bad, anchor=Path(tmp))
+            self.assertEqual(mutant.resolve_root("ONTO", bad, anchor=Path(tmp)), bad.resolve())
+
+    def test_dropping_the_env_name_from_the_message_is_killed(self):
+        mutant = self.load_path_mutant(
+            '    return f"{label} が見つからない。{env_name}= を渡す（{marker} がある checkout）"\n',
+            '    return f"{label} が見つからない。checkout を渡す（{marker}）"\n',
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            anchor = self.touch(Path(tmp) / "tool.py", "")
+            with patch.dict(os.environ):
+                with self.assertRaises(self.resolver.RootError) as real:
+                    self.resolver.resolve_root("ONTO", anchor=anchor)
+                with self.assertRaises(mutant.RootError) as changed:
+                    mutant.resolve_root("ONTO", anchor=anchor)
+        self.assertIn("ONTO_ROOT=", str(real.exception))
+        self.assertNotIn("ONTO_ROOT", str(changed.exception))
+
+    def test_skipping_the_origin_check_is_killed(self):
+        self.enterContext(patch.dict(sys.modules))
+        mutant = self.load_path_mutant(
+            "    root = Path(root).resolve()\n    problems = []\n",
+            "    return Path(root).resolve()\n    problems = []\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            onto = Path(tmp) / "ONTO"
+            self.touch(onto / self.resolver.ONTO_MARKER, "marker = True\n")
+            saved = sys.modules.get(self.resolver.ONTO_MODULES[0])
+            try:
+                wrong = types.ModuleType(self.resolver.ONTO_MODULES[0])
+                wrong.__file__ = str(Path(tmp) / "other" / self.resolver.ONTO_MARKER)
+                sys.modules[self.resolver.ONTO_MODULES[0]] = wrong
+                with self.assertRaises(self.resolver.RootError):
+                    self.resolver.verify_origin(onto, self.resolver.ONTO_MODULES, self.resolver.ONTO_ENV)
+                self.assertEqual(
+                    mutant.verify_origin(onto, self.resolver.ONTO_MODULES, self.resolver.ONTO_ENV),
+                    onto.resolve(),
+                )
+            finally:
+                if saved is None:
+                    self.forget_onto_module()
+                else:
+                    sys.modules[self.resolver.ONTO_MODULES[0]] = saved
+
+    def test_not_walking_ancestors_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    for candidate in (here, *here.parents):\n",
+            "    for candidate in (here,):\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            nested = root / "parent" / "vendor" / "TaxOntOy"
+            self.touch(root / "parent" / "ONTO" / self.resolver.ONTO_MARKER)
+            anchor = self.touch(nested / "tool.py", "")
+            self.assertEqual(
+                self.resolver.infer_checkout("ONTO", self.resolver.ONTO_MARKER, anchor),
+                (root / "parent" / "ONTO").resolve(),
+            )
+            self.assertIsNone(mutant.infer_checkout("ONTO", self.resolver.ONTO_MARKER, anchor))
+
+    def test_preferring_the_nested_copy_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    found = _dir_if_marked(here.parent / dirname, marker)\n"
+            "    if found is not None:\n"
+            "        return found\n",
+            "    found = None\n"
+            "    if found is not None:\n"
+            "        return found\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = root / "TaxOntOy"
+            self.touch(root / "ONTO" / self.resolver.ONTO_MARKER, "sibling\n")
+            self.touch(project / "ONTO" / self.resolver.ONTO_MARKER, "child\n")
+            anchor = self.touch(project / "tool.py", "")
+            self.assertEqual(self.resolver.infer_checkout("ONTO", self.resolver.ONTO_MARKER, anchor), (root / "ONTO").resolve())
+            self.assertEqual(mutant.infer_checkout("ONTO", self.resolver.ONTO_MARKER, anchor), (project / "ONTO").resolve())
+
+    def test_invalid_env_falling_through_to_inference_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    chosen = _env_text(env_name)\n"
+            "    if chosen is not None:\n"
+            "        return _require_marker(chosen, marker, env_name, label)\n",
+            "    chosen = _env_text(env_name)\n"
+            "    if False and chosen is not None:\n"
+            "        return _require_marker(chosen, marker, env_name, label)\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad = root / "bad"
+            bad.mkdir()
+            parent = root / "workspace"
+            self.touch(parent / "ONTO" / self.resolver.ONTO_MARKER)
+            anchor = self.touch(parent / "TaxOntOy" / "tool.py", "")
+            with patch.dict(os.environ, {self.resolver.ONTO_ENV: str(bad)}):
+                with self.assertRaises(self.resolver.RootError):
+                    self.resolver.resolve_root("ONTO", anchor=anchor)
+                self.assertEqual(
+                    mutant.resolve_root("ONTO", anchor=anchor),
+                    (parent / "ONTO").resolve(),
+                )
+
+    def test_appending_onto_to_sys_path_is_killed(self):
+        mutant = self.load_path_mutant(
+            "    sys.path.insert(0, entry)\n",
+            "    sys.path.append(entry)\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            onto = Path(tmp) / "ONTO"
+            onto.mkdir()
+            saved = list(sys.path)
+            try:
+                entry = str(onto.resolve())
+                while entry in sys.path:
+                    sys.path.remove(entry)
+                decoy = str(Path(tmp) / "decoy")
+                sys.path.insert(0, decoy)
+                placed = mutant.install_root(onto)
+                self.assertEqual(placed, entry)
+                self.assertLess(sys.path.index(decoy), sys.path.index(entry))
+                while entry in sys.path:
+                    sys.path.remove(entry)
+                sys.path.insert(0, decoy)
+                self.assertEqual(self.resolver.install_root(onto), entry)
+                self.assertEqual(sys.path[0], entry)
+            finally:
+                sys.path[:] = saved
+
+    def test_overwriting_a_preset_root_env_is_killed(self):
+        self.enterContext(patch.dict(sys.modules))
+        mutant = self.load_path_mutant(
+            '        os.environ.setdefault(spec["env"], str(root))\n',
+            '        os.environ[spec["env"]] = str(root)\n',
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            onto = Path(tmp) / "ONTO"
+            self.touch(onto / self.resolver.ONTO_MARKER, "marker = True\n")
+            anchor = self.touch(Path(tmp) / "app" / "tool.py", "")
+            saved = sys.modules.get(self.resolver.ONTO_MODULES[0])
+            saved_path = list(sys.path)
+            self.forget_onto_module()
+            try:
+                with patch.dict(os.environ, {self.resolver.ONTO_ENV: "keep-onto"}):
+                    self.resolver.bind(anchor, {"ONTO": onto})
+                    self.assertEqual(os.environ[self.resolver.ONTO_ENV], "keep-onto")
+                    mutant.bind(anchor, {"ONTO": onto})
+                    self.assertEqual(os.environ[self.resolver.ONTO_ENV], str(onto.resolve()))
+            finally:
+                sys.path[:] = saved_path
+                if saved is None:
+                    self.forget_onto_module()
+                else:
+                    sys.modules[self.resolver.ONTO_MODULES[0]] = saved
+
+    def test_skipping_module_installation_is_killed(self):
+        self.enterContext(patch.dict(sys.modules))
+        mutant = self.load_path_mutant(
+            '        if spec["modules"]:\n',
+            '        if False and spec["modules"]:\n',
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            onto = Path(tmp) / "ONTO"
+            self.touch(onto / self.resolver.ONTO_MARKER, "marker = True\n")
+            anchor = self.touch(Path(tmp) / "app" / "tool.py", "")
+            saved = sys.modules.get(self.resolver.ONTO_MODULES[0])
+            saved_path = list(sys.path)
+            saved_root = os.environ.get("ONTO_ROOT")
+            try:
+                wrong = types.ModuleType(self.resolver.ONTO_MODULES[0])
+                wrong.__file__ = str(Path(tmp) / "other" / self.resolver.ONTO_MARKER)
+                sys.modules[self.resolver.ONTO_MODULES[0]] = wrong
+                with self.assertRaises(self.resolver.RootError):
+                    self.resolver.bind(anchor, {"ONTO": onto}, names=("ONTO",))
+                self.assertEqual(
+                    mutant.bind(anchor, {"ONTO": onto}, names=("ONTO",))["ONTO"],
+                    onto.resolve(),
+                )
+            finally:
+                sys.path[:] = saved_path
+                if saved is None:
+                    self.forget_onto_module()
+                else:
+                    sys.modules[self.resolver.ONTO_MODULES[0]] = saved
+                if saved_root is None:
+                    os.environ.pop("ONTO_ROOT", None)
+                else:
+                    os.environ["ONTO_ROOT"] = saved_root
+
+    def test_skipping_the_argument_after_equals_is_killed(self):
+        mutant = self.load_path_mutant(
+            "                index += 1\n"
+            "                handled = True\n",
+            "                index += 2\n"
+            "                handled = True\n",
+        )
+        argv = ["--onto-root=/first", "--onto-root", "/second"]
+        self.assertEqual(self.resolver.explicit_from_argv(argv), {"ONTO": "/second"})
+        self.assertEqual(mutant.explicit_from_argv(argv), {"ONTO": "/first"})
+
+    def test_equals_form_marking_itself_unhandled_is_killed(self):
+        mutant = self.load_path_mutant(
+            "                index += 1\n"
+            "                handled = True\n",
+            "                index += 1\n"
+            "                handled = False\n",
+        )
+        argv = ["--onto-root=/first", "--onto-root", "/second"]
+        self.assertEqual(self.resolver.explicit_from_argv(argv), {"ONTO": "/second"})
+        self.assertEqual(mutant.explicit_from_argv(argv), {"ONTO": "/first"})
+
+    def test_ignoring_the_equals_form_is_killed(self):
+        mutant = self.load_path_mutant(
+            "            if token.startswith(prefix):\n",
+            "            if False and token.startswith(prefix):\n",
+        )
+        argv = ["--onto-root=/onto"]
+        self.assertEqual(self.resolver.explicit_from_argv(argv), {"ONTO": "/onto"})
+        self.assertEqual(mutant.explicit_from_argv(argv), {"ONTO": None})
+
+    def test_skipping_tilde_expansion_is_killed(self):
+        mutant = self.load_path_mutant(
+            "def _require_marker(root, marker, env_name, label):\n    path = Path(root).expanduser().resolve()\n",
+            "def _require_marker(root, marker, env_name, label):\n    path = Path(root).resolve()\n",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            onto = home / "ONTO"
+            self.touch(onto / self.resolver.ONTO_MARKER)
+            anchor = self.touch(Path(tmp) / "tool.py", "")
+            with patch.dict(os.environ, {"HOME": str(home), self.resolver.ONTO_ENV: ""}):
+                os.environ.pop(self.resolver.ONTO_ENV, None)
+                self.assertEqual(self.resolver.resolve_root("ONTO", "~/ONTO", anchor=anchor), onto.resolve())
+                with self.assertRaises(mutant.RootError):
+                    mutant.resolve_root("ONTO", "~/ONTO", anchor=anchor)
+
+if __name__ == "__main__":
+    unittest.main()
