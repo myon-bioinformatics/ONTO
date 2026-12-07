@@ -136,14 +136,14 @@ def cmd_consumer_entails(root: Path) -> int:
 
 
 def cmd_tf_cap_eval(root: Path) -> int:
-    """Run pinned lexical TF-cap comparison and publish summary table to GITHUB_STEP_SUMMARY."""
+    """Run the lexical TF-cap comparison (Aoi / QueRyu main) and publish summary table to GITHUB_STEP_SUMMARY."""
     out_path = root / "reports/document-tf-cap.json"
     run_command(Command([
         sys.executable, "-S", str(root / "tests/evaluate_doc_tf_cap.py"),
         "--queryu-root", str(root / ".test-deps/queryu-retention"),
         "--aoi-root", str(root / ".test-deps/aoi-retention"),
         "--results", str(root / ".test-deps/aoi-retention/cycles/c001-chunichi/outputs"),
-        "--require-pins", "--assert-fixed-gate", "--repeats", "5",
+        "--verify-inputs", "--assert-fixed-gate", "--repeats", "5",
         "--output", str(out_path),
     ]), cwd=root, capture=False, check=True)
     report = json.loads(out_path.read_text(encoding="utf-8"))
@@ -157,7 +157,7 @@ def cmd_tf_cap_eval(root: Path) -> int:
     summary_file = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     if summary_file:
         with open(summary_file, "a", encoding="utf-8") as output:
-            output.write("## Optional document TF saturation — pinned evidence\n\n")
+            output.write("## Optional document TF saturation — Aoi / QueRyu main\n\n")
             output.write("| Profile | Top-1/14 | Top-5/14 | E25 rank | Build median ms | Search median ms | Compact UTF-8 JSON bytes |\n")
             output.write("| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n")
             for name, key in modes:
@@ -189,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("consumer-query", help="Install optional extras + queryulib and check RDF query parity.")
     sub.add_parser("consumer-junit", help="Publish native JUnit from the isolated consumer venv.")
     sub.add_parser("consumer-entails", help="Verify installed onto otl entails JSON and TTL outputs.")
-    sub.add_parser("tf-cap-eval", help="Run pinned TF-cap evaluation and publish step summary.")
+    sub.add_parser("tf-cap-eval", help="Run the TF-cap evaluation (Aoi / QueRyu main) and publish step summary.")
     args = parser.parse_args(argv)
     if args.command == "consumer-build":
         return cmd_consumer_build(ROOT, args.python)

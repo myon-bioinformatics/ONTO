@@ -56,7 +56,7 @@ python -S tests/evaluate_doc_tf_cap.py \
   --queryu-root .test-deps/queryu-retention \
   --aoi-root .test-deps/aoi-retention \
   --results .test-deps/aoi-retention/cycles/c001-chunichi/outputs \
-  --require-pins --assert-fixed-gate --output reports/document-tf-cap.json
+  --verify-inputs --assert-fixed-gate --output reports/document-tf-cap.json
 ```
 
 The evaluator does **not** fit a cutoff on these questions; a ranking hit

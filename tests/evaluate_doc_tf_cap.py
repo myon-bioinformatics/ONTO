@@ -2,7 +2,7 @@
 
 Evaluation only: no runtime caller changes and no threshold calibration. Aoi
 supplies the cycle directory explicitly; QueRyu supplies its existing loader
-and 35 question fixture. SHA checks prevent silent test-set drift.
+and 35 question fixture (both at main). The fixture blob check prevents silent test-set drift.
 """
 from __future__ import annotations
 
@@ -18,8 +18,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from ontolib import knowledgegraph as kg
 
-AOI_SHA = "b57a71cc178dbc145bd0eb81a52c2225ea026b5a"
-QUERYU_SHA = "96e07ede11d14c7ff139c94c72fb1544e38044e8"
 QUESTIONS_BLOB = "5f734aae4843ec572cf06ba98333ecb8a406b1ba"
 CONFIGS = (
     (48, (2, 3), None),
@@ -48,7 +46,7 @@ def _fixture_sha(path: Path, cwd: Path) -> str:
 def load_cases_and_docs(queryu_root: Path, results: Path, *, strict: bool = True):
     # Reuse QueRyu's public fixture/loader rather than reimplementing the Aoi schema.
     import importlib.util
-    path = queryu_root / "ask" / "suggest.py"
+    path = queryu_root / "queryulib" / "suggest.py"
     spec = importlib.util.spec_from_file_location("onto_evaluation_suggest", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -57,17 +55,14 @@ def load_cases_and_docs(queryu_root: Path, results: Path, *, strict: bool = True
     cases = [json.loads(line) for line in fixture.read_text(encoding="utf-8").splitlines()
              if line.strip()]
     if strict and (len(docs), len(cases)) != (145, 35):
-        raise ValueError(f"pinned inputs should be 145 documents and 35 questions; got {len(docs)}, {len(cases)}")
+        raise ValueError(f"inputs should be 145 documents and 35 questions; got {len(docs)}, {len(cases)}")
     if len(dict(docs)) != len(docs):
         raise ValueError("duplicate document IDs")
     return docs, cases, module
 
 
-def validate_pins(queryu_root: Path, aoi_root: Path) -> None:
-    for root, wanted in ((queryu_root, QUERYU_SHA), (aoi_root, AOI_SHA)):
-        got = _sha(root)
-        if got != wanted:
-            raise ValueError(f"checkout drift: {root}: expected {wanted}, got {got}")
+def validate_inputs(queryu_root: Path) -> None:
+    """The reviewed question fixture; QueRyu and Aoi themselves follow main."""
     fixture = queryu_root / "tests" / "fixtures" / "id_suggest_questions.jsonl"
     got = _fixture_sha(fixture, queryu_root)
     if got != QUESTIONS_BLOB:
@@ -78,7 +73,7 @@ def _json_bytes(data) -> int:
     return len(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
 
-def evaluate(queryu_root: Path, results: Path, *, repeats: int = 3) -> dict:
+def evaluate(queryu_root: Path, results: Path, *, repeats: int = 3, aoi_root: Path | None = None) -> dict:
     if repeats < 1:
         raise ValueError("repeats must be positive")
     docs, cases, suggest = load_cases_and_docs(queryu_root, results)
@@ -152,7 +147,7 @@ def evaluate(queryu_root: Path, results: Path, *, repeats: int = 3) -> dict:
                 and exact_id == len(explicit))
     return {
         "schema": "onto-document-tf-cap-comparison/1",
-        "inputs": {"aoi_sha": AOI_SHA, "queryu_sha": QUERYU_SHA,
+        "inputs": {"aoi_sha": _sha(aoi_root) if aoi_root else None, "queryu_sha": _sha(queryu_root),
                    "questions_blob": QUESTIONS_BLOB, "docs": len(docs),
                    "cases": len(cases), "comparable": len(comparable),
                    "missing_targets": missing, "outside": len(outside),
@@ -174,13 +169,13 @@ def main(argv=None) -> int:
     parser.add_argument("--aoi-root", type=Path, required=True)
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--repeats", type=int, default=3)
-    parser.add_argument("--require-pins", action="store_true")
+    parser.add_argument("--verify-inputs", action="store_true", help="check the reviewed question fixture blob")
     parser.add_argument("--assert-fixed-gate", action="store_true")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
-    if args.require_pins:
-        validate_pins(args.queryu_root, args.aoi_root)
-    report = evaluate(args.queryu_root, args.results, repeats=args.repeats)
+    if args.verify_inputs:
+        validate_inputs(args.queryu_root)
+    report = evaluate(args.queryu_root, args.results, repeats=args.repeats, aoi_root=args.aoi_root)
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.output:
         args.output.parent.mkdir(parents=True, exist_ok=True)
