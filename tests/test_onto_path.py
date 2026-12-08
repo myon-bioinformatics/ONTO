@@ -1,4 +1,5 @@
 """Resolution order, markers, and errors for the canonical ontolib/onto_path.py."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,10 +17,116 @@ if str(_REPO) not in sys.path:
 from ontolib import onto_path
 
 
+# Enabled only in the existing CI JUnit execution. Mutant code has a
+# different filename and must never earn canonical coverage.
+_TRACE = None
+_TRACE_TOOLS = None
+_SOURCE = _REPO / "ontolib" / "onto_path.py"
+_PROFILES = {}
+
+
+def _track_resolver(path):
+    if _TRACE is None:
+        return
+    if path.read_bytes() != _SOURCE.read_bytes():
+        raise AssertionError("cannot credit a modified resolver: " + str(path))
+    key = str(path.resolve())
+    profile = json.loads(path.with_name("checkout-roots.json").read_text(encoding="utf-8"))
+    identity = (profile["onto_dirname"], tuple(profile["roots"]))
+    if key in _PROFILES and _PROFILES[key] != identity:
+        raise AssertionError("cannot rebind resolver observation to a different profile: " + key)
+    _TRACE.lines.setdefault(key, set())
+    _TRACE.arcs.setdefault(key, set())
+    _PROFILES[key] = identity
+
+
+def _observed_profiles(profiles, lines, expected_lines):
+    return {profile for key, profile in profiles.items()
+            if expected_lines.intersection(lines.get(key, ()))}
+
+
+def setUpModule():
+    global _TRACE, _TRACE_TOOLS
+    if not os.environ.get("ONTO_RESOLVER_COVERAGE"):
+        return
+    from runpy import run_path
+    _TRACE_TOOLS = run_path(str(_REPO / "vendor" / "branch_trace.py"))
+    _TRACE = _TRACE_TOOLS["BranchTrace"]([])
+    _PROFILES.clear()
+    _track_resolver(Path(onto_path.__file__))
+    _TRACE.start()
+
+
+def tearDownModule():
+    global _TRACE
+    if _TRACE is None:
+        return
+    trace, _TRACE = _TRACE, None
+    trace.stop()
+    source = _SOURCE.read_bytes()
+    code = compile(source, str(_SOURCE), "exec")
+    expected_lines = _TRACE_TOOLS["executable_lines"](code)
+    expected_arcs = _TRACE_TOOLS["static_arcs"](code)
+    lines = set().union(*trace.lines.values())
+    arcs = set().union(*trace.arcs.values())
+    missing_lines = sorted(expected_lines - lines)
+    missing_arcs = sorted(expected_arcs - arcs)
+    profiles = sorted(_observed_profiles(_PROFILES, trace.lines, expected_lines))
+    report = {
+        "schema": "onto-resolver-coverage/1",
+        "source": "ontolib/onto_path.py",
+        "sha256": hashlib.sha256(source).hexdigest(),
+        "git_blob_sha": hashlib.sha1(b"blob " + str(len(source)).encode() + b"\0" + source).hexdigest(),
+        "python": ".".join(map(str, sys.version_info[:3])),
+        "profiles": [{"onto_dirname": dirname, "roots": list(names)} for dirname, names in profiles],
+        "statements": {"total": len(expected_lines), "executed": len(expected_lines & lines), "missing": missing_lines},
+        "branches": {"total": len(expected_arcs), "executed": len(expected_arcs & arcs), "missing": missing_arcs},
+    }
+    output = Path(os.environ["ONTO_RESOLVER_COVERAGE"])
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    required = {(".", ("ONTO", "TaxOntOy")), ("ONTO", ("ONTO",)), ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))}
+    if not required.issubset(profiles) or not expected_lines or not expected_arcs or missing_lines or missing_arcs:
+        raise AssertionError("incomplete canonical resolver coverage: " + json.dumps(report))
+
+
 def _touch(path, text="marker\n"):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+class ResolverCoverageEvidenceTests(unittest.TestCase):
+    def test_registered_profile_requires_canonical_line_observation(self):
+        first = ("ONTO", ("ONTO",))
+        second = (".", ("ONTO", "TaxOntOy"))
+        third = ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))
+        profiles = {"first": first, "second": second, "third": third, "copy": first}
+        lines = {"first": set(), "second": {999}, "copy": {10}, "mutant": {10}}
+        self.assertEqual(_observed_profiles(profiles, lines, {10, 20}), {first})
+        lines["second"] = {20}
+        lines["third"] = {10}
+        self.assertEqual(_observed_profiles(profiles, lines, {10, 20}), {first, second, third})
+
+    def test_same_path_cannot_rebind_observation_to_another_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "onto_path.py"
+            path.write_bytes(_SOURCE.read_bytes())
+            profile = path.with_name("checkout-roots.json")
+            profile.write_text(json.dumps({"onto_dirname": "ONTO", "roots": ["ONTO"]}), encoding="utf-8")
+            trace = types.SimpleNamespace(lines={}, arcs={})
+            profiles = {}
+            with patch.dict(globals(), {"_TRACE": trace, "_PROFILES": profiles}):
+                _track_resolver(path)
+                key = str(path.resolve())
+                trace.lines[key].add(10)
+                _track_resolver(path)
+                profile.write_text(json.dumps({"onto_dirname": ".", "roots": ["ONTO", "TaxOntOy"]}),
+                                   encoding="utf-8")
+                with self.assertRaisesRegex(AssertionError, "cannot rebind"):
+                    _track_resolver(path)
+                self.assertEqual(profiles[key], ("ONTO", ("ONTO",)))
+                self.assertEqual(trace.lines[key], {10})
 
 
 class PathTests(unittest.TestCase):
@@ -352,6 +459,7 @@ def _load_profile(root, dirname, names):
     path = _touch(root / "lib" / "onto_path.py", source)
     _touch(path.with_name("checkout-roots.json"),
            json.dumps({"onto_dirname": dirname, "roots": names}))
+    _track_resolver(path)
     spec = importlib.util.spec_from_file_location("_onto_consumer_resolver", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -390,6 +498,20 @@ class ResolverProfileTests(ResolverFixture):
                 self.assertEqual(module.import_roots(), tuple(name for name in names if name != "TaxOntOy"))
                 if "OnTautoLogy" in names:
                     self.assertEqual(module.explicit_from_argv(["--otl-root", "fixture"])["OnTautoLogy"], "fixture")
+
+    def test_resolver_propagates_unexpected_mapping_error_and_accepts_tuple_iterator(self):
+        module = self.load_profile(["ONTO"])
+
+        class BrokenRoots(dict):
+            def __getitem__(self, key):
+                raise RuntimeError("mapping failure")
+
+        with patch.object(module, "ROOTS", BrokenRoots(module.ROOTS)):
+            with self.assertRaisesRegex(RuntimeError, "mapping failure"):
+                module.resolve_root("ONTO")
+        # Exercise the iterator path as well as CPython's optimized tuple call.
+        with patch.object(module, "tuple", new=lambda items: tuple(items), create=True):
+            self.assertEqual(module.import_roots(), ("ONTO",))
 
     def test_consumer_resolution_layouts_and_errors(self):
         for index, names in enumerate((["ONTO"], ["ONTO", "TaxOntOy", "OnTautoLogy"])):
