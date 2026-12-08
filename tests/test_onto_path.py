@@ -53,20 +53,12 @@ def _observed_profiles(profiles, lines, expected_lines):
             if compare_condition({"lines": lines.get(key)}, condition) is True}
 
 
-def _coverage_propositions(profiles, required, expected_lines, expected_arcs, missing_lines, missing_arcs):
+def _coverage_propositions(profiles, required, expected_lines, expected_arcs, lines, arcs):
     """Domain contracts over one already measured canonical resolver receipt."""
-    facts = {
-        "profile_domain": bool(required), "line_domain": bool(expected_lines),
-        "arc_domain": bool(expected_arcs), "profiles": profiles,
-        "missing_lines": missing_lines, "missing_arcs": missing_arcs,
-    }
-    return compare_conditions(facts, {
-        "profile_domain_nonempty": {"col": "profile_domain", "op": "==", "value": True},
-        "line_domain_nonempty": {"col": "line_domain", "op": "==", "value": True},
-        "arc_domain_nonempty": {"col": "arc_domain", "op": "==", "value": True},
-        "required_profiles": {"col": "profiles", "op": "contains_all", "value": required},
-        "lines_complete": {"col": "missing_lines", "op": "set_equals", "value": []},
-        "arcs_complete": {"col": "missing_arcs", "op": "set_equals", "value": []},
+    return compare_conditions({"profiles": profiles, "lines": lines, "arcs": arcs}, {
+        "required_profiles": {"col": "profiles", "op": "covers_nonempty", "value": required},
+        "lines_complete": {"col": "lines", "op": "covers_nonempty", "value": expected_lines},
+        "arcs_complete": {"col": "arcs", "op": "covers_nonempty", "value": expected_arcs},
     })
 
 
@@ -112,7 +104,7 @@ def tearDownModule():
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     required = {(".", ("ONTO", "TaxOntOy")), ("ONTO", ("ONTO",)), ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))}
     propositions = _coverage_propositions(profiles, required, expected_lines, expected_arcs,
-                                          missing_lines, missing_arcs)
+                                          lines, arcs)
     if not all(result is True for result in propositions.values()):
         raise AssertionError("incomplete canonical resolver coverage: " + json.dumps(report))
 
@@ -158,19 +150,20 @@ class ResolverCoverageEvidenceTests(unittest.TestCase):
 
     def test_named_coverage_propositions_reject_incomplete_domains_and_receipts(self):
         profile = ("ONTO", ("ONTO",))
-        args = [{profile}, {profile}, {10}, {(10, 20)}, [], []]
+        args = [{profile}, {profile}, {10}, {(10, 20)}, {10}, {(10, 20)}]
         good = _coverage_propositions(*args)
-        self.assertEqual(len(good), 6)
-        self.assertTrue(all(result is True for result in good.values()))
+        self.assertEqual(good, dict.fromkeys(("required_profiles", "lines_complete", "arcs_complete"), True))
         for index, bad, name, expected in (
             (0, None, "required_profiles", None),
             (0, set(), "required_profiles", False),
-            (1, set(), "profile_domain_nonempty", False),
-            (2, set(), "line_domain_nonempty", False),
-            (3, set(), "arc_domain_nonempty", False),
-            (4, [10], "lines_complete", False),
+            (1, set(), "required_profiles", False),
+            (2, set(), "lines_complete", False),
+            (3, set(), "arcs_complete", False),
+            (4, set(), "lines_complete", False),
+            (4, {999}, "lines_complete", False),
             (4, None, "lines_complete", None),
-            (5, [(10, 20)], "arcs_complete", False),
+            (5, set(), "arcs_complete", False),
+            (5, {(20, 10)}, "arcs_complete", False),
             (5, None, "arcs_complete", None),
         ):
             with self.subTest(name=name, bad=bad):
