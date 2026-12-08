@@ -31,10 +31,18 @@ def _track_resolver(path):
     if path.read_bytes() != _SOURCE.read_bytes():
         raise AssertionError("cannot credit a modified resolver: " + str(path))
     key = str(path.resolve())
+    profile = json.loads(path.with_name("checkout-roots.json").read_text(encoding="utf-8"))
+    identity = (profile["onto_dirname"], tuple(profile["roots"]))
+    if key in _PROFILES and _PROFILES[key] != identity:
+        raise AssertionError("cannot rebind resolver observation to a different profile: " + key)
     _TRACE.lines.setdefault(key, set())
     _TRACE.arcs.setdefault(key, set())
-    profile = json.loads(path.with_name("checkout-roots.json").read_text(encoding="utf-8"))
-    _PROFILES[key] = (profile["onto_dirname"], tuple(profile["roots"]))
+    _PROFILES[key] = identity
+
+
+def _observed_profiles(profiles, lines, expected_lines):
+    return {profile for key, profile in profiles.items()
+            if expected_lines.intersection(lines.get(key, ()))}
 
 
 def setUpModule():
@@ -63,7 +71,7 @@ def tearDownModule():
     arcs = set().union(*trace.arcs.values())
     missing_lines = sorted(expected_lines - lines)
     missing_arcs = sorted(expected_arcs - arcs)
-    profiles = sorted(set(_PROFILES.values()))
+    profiles = sorted(_observed_profiles(_PROFILES, trace.lines, expected_lines))
     report = {
         "schema": "onto-resolver-coverage/1",
         "source": "ontolib/onto_path.py",
@@ -86,6 +94,39 @@ def _touch(path, text="marker\n"):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+class ResolverCoverageEvidenceTests(unittest.TestCase):
+    def test_registered_profile_requires_canonical_line_observation(self):
+        first = ("ONTO", ("ONTO",))
+        second = (".", ("ONTO", "TaxOntOy"))
+        third = ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))
+        profiles = {"first": first, "second": second, "third": third, "copy": first}
+        lines = {"first": set(), "second": {999}, "copy": {10}, "mutant": {10}}
+        self.assertEqual(_observed_profiles(profiles, lines, {10, 20}), {first})
+        lines["second"] = {20}
+        lines["third"] = {10}
+        self.assertEqual(_observed_profiles(profiles, lines, {10, 20}), {first, second, third})
+
+    def test_same_path_cannot_rebind_observation_to_another_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "onto_path.py"
+            path.write_bytes(_SOURCE.read_bytes())
+            profile = path.with_name("checkout-roots.json")
+            profile.write_text(json.dumps({"onto_dirname": "ONTO", "roots": ["ONTO"]}), encoding="utf-8")
+            trace = types.SimpleNamespace(lines={}, arcs={})
+            profiles = {}
+            with patch.dict(globals(), {"_TRACE": trace, "_PROFILES": profiles}):
+                _track_resolver(path)
+                key = str(path.resolve())
+                trace.lines[key].add(10)
+                _track_resolver(path)
+                profile.write_text(json.dumps({"onto_dirname": ".", "roots": ["ONTO", "TaxOntOy"]}),
+                                   encoding="utf-8")
+                with self.assertRaisesRegex(AssertionError, "cannot rebind"):
+                    _track_resolver(path)
+                self.assertEqual(profiles[key], ("ONTO", ("ONTO",)))
+                self.assertEqual(trace.lines[key], {10})
 
 
 class PathTests(unittest.TestCase):
