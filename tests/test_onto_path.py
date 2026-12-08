@@ -458,6 +458,20 @@ class ResolverProfileTests(ResolverFixture):
                 if "OnTautoLogy" in names:
                     self.assertEqual(module.explicit_from_argv(["--otl-root", "fixture"])["OnTautoLogy"], "fixture")
 
+    def test_resolver_propagates_unexpected_mapping_error_and_accepts_tuple_iterator(self):
+        module = self.load_profile(["ONTO"])
+
+        class BrokenRoots(dict):
+            def __getitem__(self, key):
+                raise RuntimeError("mapping failure")
+
+        with patch.object(module, "ROOTS", BrokenRoots(module.ROOTS)):
+            with self.assertRaisesRegex(RuntimeError, "mapping failure"):
+                module.resolve_root("ONTO")
+        # Exercise the iterator path as well as CPython's optimized tuple call.
+        with patch.object(module, "tuple", new=lambda items: tuple(items), create=True):
+            self.assertEqual(module.import_roots(), ("ONTO",))
+
     def test_consumer_resolution_layouts_and_errors(self):
         for index, names in enumerate((["ONTO"], ["ONTO", "TaxOntOy", "OnTautoLogy"])):
             with self.subTest(roots=names):
