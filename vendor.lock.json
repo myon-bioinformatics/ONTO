@@ -27,6 +27,24 @@
       "destination": "vendor/cli_args-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
       "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
+    },
+    {
+      "repository": "myon-bioinformatics/xprobe",
+      "ref": "main",
+      "commit": "fa5563734092fe2e5023b5b6d4161638fc322b3b",
+      "source": "scripts/branch_trace.py",
+      "destination": "vendor/branch_trace.py",
+      "blob_sha": "6ad1810474a2e1c95f1567363efa623e802bc332",
+      "sha256": "4924ec835920fa2d1e917a0fb84d118507809a0fa7dfad985edc18f86eba2233"
+    },
+    {
+      "repository": "myon-bioinformatics/xprobe",
+      "ref": "main",
+      "commit": "fa5563734092fe2e5023b5b6d4161638fc322b3b",
+      "source": "LICENSE",
+      "destination": "vendor/xprobe-LICENSE",
+      "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
+      "sha256": "15f66204c4a6a1ce0c94f0ed4319ff9400f872e85fd32c95f21695c2f231af59"
     }
   ]
 }
