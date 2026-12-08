@@ -17,9 +17,11 @@ if str(_REPO) not in sys.path:
 from _cli import cli_args
 from ontolib import onto_path
 
-compare_condition = cli_args.load_vendored(
+_conditions = cli_args.load_vendored(
     "onto_pythdragoras_conditions", _REPO / "vendor" / "pythdragoras_conditions.py"
-).compare_condition
+)
+compare_condition = _conditions.compare_condition
+compare_conditions = _conditions.compare_conditions
 
 
 # Enabled only in the existing CI JUnit execution. Mutant code has a
@@ -49,6 +51,23 @@ def _observed_profiles(profiles, lines, expected_lines):
     condition = {"col": "lines", "op": "intersects", "value": expected_lines}
     return {profile for key, profile in profiles.items()
             if compare_condition({"lines": lines.get(key)}, condition) is True}
+
+
+def _coverage_propositions(profiles, required, expected_lines, expected_arcs, missing_lines, missing_arcs):
+    """Domain contracts over one already measured canonical resolver receipt."""
+    facts = {
+        "profile_domain": bool(required), "line_domain": bool(expected_lines),
+        "arc_domain": bool(expected_arcs), "profiles": profiles,
+        "missing_lines": missing_lines, "missing_arcs": missing_arcs,
+    }
+    return compare_conditions(facts, {
+        "profile_domain_nonempty": {"col": "profile_domain", "op": "==", "value": True},
+        "line_domain_nonempty": {"col": "line_domain", "op": "==", "value": True},
+        "arc_domain_nonempty": {"col": "arc_domain", "op": "==", "value": True},
+        "required_profiles": {"col": "profiles", "op": "contains_all", "value": required},
+        "lines_complete": {"col": "missing_lines", "op": "set_equals", "value": []},
+        "arcs_complete": {"col": "missing_arcs", "op": "set_equals", "value": []},
+    })
 
 
 def setUpModule():
@@ -92,10 +111,9 @@ def tearDownModule():
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     required = {(".", ("ONTO", "TaxOntOy")), ("ONTO", ("ONTO",)), ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))}
-    required_observed = compare_condition(
-        {"profiles": profiles}, {"col": "profiles", "op": "contains_all", "value": required}
-    )
-    if required_observed is not True or not expected_lines or not expected_arcs or missing_lines or missing_arcs:
+    propositions = _coverage_propositions(profiles, required, expected_lines, expected_arcs,
+                                          missing_lines, missing_arcs)
+    if not all(result is True for result in propositions.values()):
         raise AssertionError("incomplete canonical resolver coverage: " + json.dumps(report))
 
 
@@ -127,13 +145,43 @@ class ResolverCoverageEvidenceTests(unittest.TestCase):
         with patch.dict(globals(), {"_TRACE": None}):
             observed = _observed_profiles(profiles, lines, {10, 20})
             facts = {"profiles": observed}
-            self.assertIs(compare_condition(facts, {
-                "col": "profiles", "op": "intersects", "value": [profile]}), True)
-            self.assertIs(compare_condition(facts, {
-                "col": "profiles", "op": "contains_all", "value": list(profiles.values())}), False)
+            self.assertEqual(compare_conditions(facts, {
+                "present": {"col": "profiles", "op": "intersects", "value": [profile]},
+                "all": {"col": "profiles", "op": "contains_all", "value": list(profiles.values())},
+                "mutant_absent": {"col": "profiles", "op": "disjoint", "value": [profiles["missing"]]},
+                "exact": {"col": "profiles", "op": "set_equals", "value": [profile]},
+                "unobserved": {"col": "unknown", "op": "set_equals", "value": []},
+            }), {"present": True, "all": False, "mutant_absent": True, "exact": True, "unobserved": None})
             self.assertEqual(_observed_profiles(profiles, lines, {20}), set())
         self.assertEqual(lines, before)
         self.assertEqual(observed, {profile})
+
+    def test_named_coverage_propositions_reject_incomplete_domains_and_receipts(self):
+        profile = ("ONTO", ("ONTO",))
+        args = [{profile}, {profile}, {10}, {(10, 20)}, [], []]
+        good = _coverage_propositions(*args)
+        self.assertEqual(len(good), 6)
+        self.assertTrue(all(result is True for result in good.values()))
+        for index, bad, name, expected in (
+            (0, None, "required_profiles", None),
+            (0, set(), "required_profiles", False),
+            (1, set(), "profile_domain_nonempty", False),
+            (2, set(), "line_domain_nonempty", False),
+            (3, set(), "arc_domain_nonempty", False),
+            (4, [10], "lines_complete", False),
+            (4, None, "lines_complete", None),
+            (5, [(10, 20)], "arcs_complete", False),
+            (5, None, "arcs_complete", None),
+        ):
+            with self.subTest(name=name, bad=bad):
+                changed = args.copy()
+                changed[index] = bad
+                before = repr(changed)
+                result = _coverage_propositions(*changed)
+                self.assertIs(result[name], expected)
+                self.assertFalse(all(value is True for value in result.values()))
+                self.assertEqual(repr(changed), before)
+        self.assertEqual(_coverage_propositions(*args), good)
 
     def test_same_path_cannot_rebind_observation_to_another_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
