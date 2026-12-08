@@ -14,7 +14,12 @@ _REPO = Path(__file__).resolve().parents[1]
 if str(_REPO) not in sys.path:
     sys.path.insert(0, str(_REPO))
 
+from _cli import cli_args
 from ontolib import onto_path
+
+compare_condition = cli_args.load_vendored(
+    "onto_pythdragoras_conditions", _REPO / "vendor" / "pythdragoras_conditions.py"
+).compare_condition
 
 
 # Enabled only in the existing CI JUnit execution. Mutant code has a
@@ -41,8 +46,9 @@ def _track_resolver(path):
 
 
 def _observed_profiles(profiles, lines, expected_lines):
+    condition = {"col": "lines", "op": "intersects", "value": expected_lines}
     return {profile for key, profile in profiles.items()
-            if expected_lines.intersection(lines.get(key, ()))}
+            if compare_condition({"lines": lines.get(key)}, condition) is True}
 
 
 def setUpModule():
@@ -86,7 +92,10 @@ def tearDownModule():
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     required = {(".", ("ONTO", "TaxOntOy")), ("ONTO", ("ONTO",)), ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))}
-    if not required.issubset(profiles) or not expected_lines or not expected_arcs or missing_lines or missing_arcs:
+    required_observed = compare_condition(
+        {"profiles": profiles}, {"col": "profiles", "op": "contains_all", "value": required}
+    )
+    if required_observed is not True or not expected_lines or not expected_arcs or missing_lines or missing_arcs:
         raise AssertionError("incomplete canonical resolver coverage: " + json.dumps(report))
 
 
@@ -107,6 +116,24 @@ class ResolverCoverageEvidenceTests(unittest.TestCase):
         lines["second"] = {20}
         lines["third"] = {10}
         self.assertEqual(_observed_profiles(profiles, lines, {10, 20}), {first, second, third})
+        self.assertEqual(_observed_profiles(profiles, lines, set()), set())
+
+    def test_multiple_profile_propositions_reuse_one_observation(self):
+        profile = ("ONTO", ("ONTO", "TaxOntOy"))
+        profiles = {"registered": profile, "missing": ("ONTO", ("ONTO",))}
+        lines = {"registered": {10, 30}, "mutant": {20}}
+        before = {key: values.copy() for key, values in lines.items()}
+        # No execution/tracing can be triggered by these predicates.
+        with patch.dict(globals(), {"_TRACE": None}):
+            observed = _observed_profiles(profiles, lines, {10, 20})
+            facts = {"profiles": observed}
+            self.assertIs(compare_condition(facts, {
+                "col": "profiles", "op": "intersects", "value": [profile]}), True)
+            self.assertIs(compare_condition(facts, {
+                "col": "profiles", "op": "contains_all", "value": list(profiles.values())}), False)
+            self.assertEqual(_observed_profiles(profiles, lines, {20}), set())
+        self.assertEqual(lines, before)
+        self.assertEqual(observed, {profile})
 
     def test_same_path_cannot_rebind_observation_to_another_profile(self):
         with tempfile.TemporaryDirectory() as tmp:
