@@ -97,3 +97,37 @@ class SharedCommandTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError) as failure:
             run(command([sys.executable, "-c", "raise SystemExit(7)"]), check=True)
         self.assertEqual(failure.exception.returncode, 7)
+
+    def test_consumer_junit_requires_fresh_resolver_evidence(self):
+        from runpy import run_path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        run_junit = run_path(str(ROOT / "scripts/ci_checks.py"))["cmd_consumer_junit"]
+        for payload in (None, "", '{"schema":"onto-resolver-coverage/1"}'):
+            with self.subTest(payload=payload), TemporaryDirectory() as directory:
+                root = Path(directory)
+                report = root / "reports/onto-resolver-coverage.json"
+                report.parent.mkdir()
+                report.write_text("stale evidence", encoding="utf-8")
+                calls = []
+
+                def run(command, **kwargs):
+                    calls.append(command)
+                    self.assertFalse(report.exists())
+                    if "env" in kwargs:
+                        self.assertEqual(kwargs["env"]["ONTO_RESOLVER_COVERAGE"], str(report))
+                        if payload is not None:
+                            report.write_text(payload, encoding="utf-8")
+
+                with patch.dict(run_junit.__globals__, {
+                    "run_command": run, "_temp_dir": lambda: root,
+                    "_consumer_python": lambda: root / "python",
+                }):
+                    if payload:
+                        self.assertEqual(run_junit(root), 0)
+                        self.assertEqual(report.read_text(encoding="utf-8"), payload)
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "Missing fresh ONTO resolver coverage evidence"):
+                            run_junit(root)
+                self.assertEqual(len(calls), 2)
