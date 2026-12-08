@@ -102,8 +102,9 @@ def cmd_consumer_junit(root: Path) -> int:
     run_command(Command(["uv", "pip", "install", "--python", str(py), "pytest==9.1.1"]), cwd=temp_dir, capture=False, check=True)
     junit = root / "reports/consumer.xml"
     junit.parent.mkdir(parents=True, exist_ok=True)
+    env = dict(os.environ, ONTO_RESOLVER_COVERAGE=str(root / "reports/onto-resolver-coverage.json"))
     run_command(Command([str(py), "-I", "-m", "pytest", "--import-mode=append", "-q", str(root / "tests"), f"--junitxml={junit}"]),
-         cwd=temp_dir, capture=False, check=True)
+         cwd=temp_dir, env=env, capture=False, check=True)
     return 0
 
 
