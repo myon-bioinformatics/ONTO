@@ -99,12 +99,16 @@ def cmd_consumer_junit(root: Path) -> int:
     """
     temp_dir = _temp_dir()
     py = _consumer_python()
-    run_command(Command(["uv", "pip", "install", "--python", str(py), "pytest==9.1.1"]), cwd=temp_dir, capture=False, check=True)
     junit = root / "reports/consumer.xml"
     junit.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, ONTO_RESOLVER_COVERAGE=str(root / "reports/onto-resolver-coverage.json"))
+    coverage = root / "reports/onto-resolver-coverage.json"
+    coverage.unlink(missing_ok=True)
+    run_command(Command(["uv", "pip", "install", "--python", str(py), "pytest==9.1.1"]), cwd=temp_dir, capture=False, check=True)
+    env = dict(os.environ, ONTO_RESOLVER_COVERAGE=str(coverage))
     run_command(Command([str(py), "-I", "-m", "pytest", "--import-mode=append", "-q", str(root / "tests"), f"--junitxml={junit}"]),
          cwd=temp_dir, env=env, capture=False, check=True)
+    if not coverage.is_file() or not coverage.stat().st_size:
+        raise SystemExit("Missing fresh ONTO resolver coverage evidence")
     return 0
 
 
