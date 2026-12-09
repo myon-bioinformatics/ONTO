@@ -99,7 +99,7 @@ def tearDownModule():
                  and row["repository"] == "myon-bioinformatics/PythDRagoras")
     data = _CONDITIONS.read_bytes()
     if (hashlib.sha256(data).hexdigest() != provider["sha256"]
-            or hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest() != provider["blob_sha"]):
+            or hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest() != provider["blob_sha"]):
         raise AssertionError("cannot credit modified PythDRagoras conditions")
     entries = trace.entries[str(_CONDITIONS.resolve())]
     report = {
