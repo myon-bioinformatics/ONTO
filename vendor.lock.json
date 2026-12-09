@@ -31,11 +31,11 @@
     {
       "repository": "myon-bioinformatics/xprobe",
       "ref": "main",
-      "commit": "fa5563734092fe2e5023b5b6d4161638fc322b3b",
+      "commit": "5eedfb43b3fed91e6684349977f78c39d4bb0450",
       "source": "scripts/branch_trace.py",
       "destination": "vendor/branch_trace.py",
-      "blob_sha": "6ad1810474a2e1c95f1567363efa623e802bc332",
-      "sha256": "4924ec835920fa2d1e917a0fb84d118507809a0fa7dfad985edc18f86eba2233"
+      "blob_sha": "cb3987c9329ffbb73a1d382b922a6d8e172c6693",
+      "sha256": "b79475032a369cce2571e84a4a4a64e604e2c8070c08b310055f5eb4f607041c"
     },
     {
       "repository": "myon-bioinformatics/xprobe",
