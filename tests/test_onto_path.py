@@ -7,6 +7,7 @@ import sys
 import tempfile
 import types
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,6 +30,7 @@ compare_conditions = _conditions.compare_conditions
 _TRACE = None
 _TRACE_TOOLS = None
 _SOURCE = _REPO / "ontolib" / "onto_path.py"
+_CONDITIONS = _REPO / "vendor" / "pythdragoras_conditions.py"
 _PROFILES = {}
 
 
@@ -44,6 +46,7 @@ def _track_resolver(path):
         raise AssertionError("cannot rebind resolver observation to a different profile: " + key)
     _TRACE.lines.setdefault(key, set())
     _TRACE.arcs.setdefault(key, set())
+    _TRACE.entries.setdefault(key, {"function": Counter(), "resumable": Counter()})
     _PROFILES[key] = identity
 
 
@@ -68,7 +71,7 @@ def setUpModule():
         return
     from runpy import run_path
     _TRACE_TOOLS = run_path(str(_REPO / "vendor" / "branch_trace.py"))
-    _TRACE = _TRACE_TOOLS["BranchTrace"]([])
+    _TRACE = _TRACE_TOOLS["BranchTrace"]([_CONDITIONS], count_entries=True)
     _PROFILES.clear()
     _track_resolver(Path(onto_path.__file__))
     _TRACE.start()
@@ -84,11 +87,21 @@ def tearDownModule():
     code = compile(source, str(_SOURCE), "exec")
     expected_lines = _TRACE_TOOLS["executable_lines"](code)
     expected_arcs = _TRACE_TOOLS["static_arcs"](code)
-    lines = set().union(*trace.lines.values())
-    arcs = set().union(*trace.arcs.values())
+    # Only the registered resolver profiles can earn resolver coverage.
+    lines = set().union(*(trace.lines[key] for key in _PROFILES))
+    arcs = set().union(*(trace.arcs[key] for key in _PROFILES))
     missing_lines = sorted(expected_lines - lines)
     missing_arcs = sorted(expected_arcs - arcs)
     profiles = sorted(_observed_profiles(_PROFILES, trace.lines, expected_lines))
+    lock = json.loads((_REPO / "vendor.lock.json").read_text(encoding="utf-8"))
+    provider, = (row for row in lock["files"]
+                 if row["destination"] == "vendor/pythdragoras_conditions.py"
+                 and row["repository"] == "myon-bioinformatics/PythDRagoras")
+    data = _CONDITIONS.read_bytes()
+    if (hashlib.sha256(data).hexdigest() != provider["sha256"]
+            or hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest() != provider["blob_sha"]):
+        raise AssertionError("cannot credit modified PythDRagoras conditions")
+    entries = trace.entries[str(_CONDITIONS.resolve())]
     report = {
         "schema": "onto-resolver-coverage/1",
         "source": "ontolib/onto_path.py",
@@ -98,10 +111,25 @@ def tearDownModule():
         "profiles": [{"onto_dirname": dirname, "roots": list(names)} for dirname, names in profiles],
         "statements": {"total": len(expected_lines), "executed": len(expected_lines & lines), "missing": missing_lines},
         "branches": {"total": len(expected_arcs), "executed": len(expected_arcs & arcs), "missing": missing_arcs},
+        "specialist_activity": {
+            "basis": "cpython_trace_call_events",
+            "scope": "test_onto_path_current_thread",
+            "consumer": "myon-bioinformatics/ONTO",
+            "provider": provider["repository"],
+            "source": provider["source"],
+            "destination": provider["destination"],
+            "provider_revision": provider["commit"],
+            "blob_sha": provider["blob_sha"],
+            "sha256": provider["sha256"],
+            "function_entries": sum(entries["function"].values()),
+            "resumable_entries": sum(entries["resumable"].values()),
+        },
     }
     output = Path(os.environ["ONTO_RESOLVER_COVERAGE"])
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if not report["specialist_activity"]["function_entries"]:
+        raise AssertionError("PythDRagoras reuse was not observed in the resolver tests")
     required = {(".", ("ONTO", "TaxOntOy")), ("ONTO", ("ONTO",)), ("ONTO", ("ONTO", "TaxOntOy", "OnTautoLogy"))}
     propositions = _coverage_propositions(profiles, required, expected_lines, expected_arcs,
                                           lines, arcs)
@@ -182,13 +210,15 @@ class ResolverCoverageEvidenceTests(unittest.TestCase):
             path.write_bytes(_SOURCE.read_bytes())
             profile = path.with_name("checkout-roots.json")
             profile.write_text(json.dumps({"onto_dirname": "ONTO", "roots": ["ONTO"]}), encoding="utf-8")
-            trace = types.SimpleNamespace(lines={}, arcs={})
+            trace = types.SimpleNamespace(lines={}, arcs={}, entries={})
             profiles = {}
             with patch.dict(globals(), {"_TRACE": trace, "_PROFILES": profiles}):
                 _track_resolver(path)
                 key = str(path.resolve())
                 trace.lines[key].add(10)
+                trace.entries[key]["function"]["1:resolve"] += 1
                 _track_resolver(path)
+                self.assertEqual(trace.entries[key]["function"], {"1:resolve": 1})
                 profile.write_text(json.dumps({"onto_dirname": ".", "roots": ["ONTO", "TaxOntOy"]}),
                                    encoding="utf-8")
                 with self.assertRaisesRegex(AssertionError, "cannot rebind"):
