@@ -4,7 +4,7 @@
     {
       "repository": "myon-bioinformatics/myon-bioinformatics",
       "ref": "main",
-      "commit": "5913e123582d1f2d6bc95c031a432495c1587d45",
+      "commit": "7c10a7f187e72cf7bc697a18a584e3f742c5e279",
       "source": "tools/fleet_check.py",
       "destination": "vendor/fleet_check.py",
       "blob_sha": "56fca8e7c0b4b6f865c6c000a7e39254528938b5",
@@ -49,16 +49,16 @@
     {
       "repository": "myon-bioinformatics/PythDRagoras",
       "ref": "main",
-      "commit": "023cefa01b380d104a9ca1453b5a9ae85a41833e",
+      "commit": "34133a159f438274f84cef79bd23b63f9c06c199",
       "source": "pythlib/conditions.py",
       "destination": "vendor/pythdragoras_conditions.py",
-      "blob_sha": "206dc24fa09a476db21d13ea7b7cfcd89aa6cb45",
-      "sha256": "454662e006bbf310090cf5dc14514a2972144d703be4beb9e3332fec1a5527c9"
+      "blob_sha": "8b05e9f94577a0da882ae64c6720651ed4422715",
+      "sha256": "7bf3c9c4bf6c800f4f83760a176019ef7a1acc0ab5cc13da81b6f6d0c1b1721c"
     },
     {
       "repository": "myon-bioinformatics/PythDRagoras",
       "ref": "main",
-      "commit": "023cefa01b380d104a9ca1453b5a9ae85a41833e",
+      "commit": "34133a159f438274f84cef79bd23b63f9c06c199",
       "source": "LICENSE",
       "destination": "vendor/pythdragoras-LICENSE",
       "blob_sha": "4ec4989b801bf1a3df6184d21f79e6e7ed5931f6",
@@ -67,7 +67,7 @@
     {
       "repository": "myon-bioinformatics/myon-bioinformatics",
       "ref": "main",
-      "commit": "f5d7f92534dbd88715c96457129fde23ab1c7ab6",
+      "commit": "7c10a7f187e72cf7bc697a18a584e3f742c5e279",
       "source": "tests/fixtures/lean/lean-toolchain",
       "destination": "formal/lean-toolchain",
       "blob_sha": "00f848359b1cdaf7c12cd6b7acc5b4364752e154",
@@ -76,11 +76,11 @@
     {
       "repository": "myon-bioinformatics/myon-bioinformatics",
       "ref": "main",
-      "commit": "5c2e011771d75ba7473381bb606bce4d7e88fce4",
+      "commit": "7c10a7f187e72cf7bc697a18a584e3f742c5e279",
       "source": "templates/agents/ONTO.md",
       "destination": "AGENTS.md",
-      "blob_sha": "2980aa86f9f302402e411bc4a75ce89de0c7677d",
-      "sha256": "2c0afe91c6a1eb98244f5a2f1721adfe997fa1d21a14aefd5c7e07c2fa2097b0"
+      "blob_sha": "f42668193ced1a8473cdedd00d285bf24d822a1d",
+      "sha256": "0f89965cb38fcb9c110272cb23e893ad382f952ea72721f4e54bb30fff4372cd"
     }
   ]
 }
