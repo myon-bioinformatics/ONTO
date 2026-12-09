@@ -18,6 +18,7 @@ class VendorLock(unittest.TestCase):
             "vendor/xprobe-LICENSE": ("myon-bioinformatics/xprobe", "LICENSE"),
             "vendor/pythdragoras_conditions.py": ("myon-bioinformatics/PythDRagoras", "pythlib/conditions.py"),
             "vendor/pythdragoras-LICENSE": ("myon-bioinformatics/PythDRagoras", "LICENSE"),
+            "formal/lean-toolchain": (fleet.PARENT, "tests/fixtures/lean/lean-toolchain"),
         }
         self.assertEqual(set(fleet.check_lock(ROOT, sources=sources)), set(sources))
         self.assertIs(cli_args.load_vendored("onto_fleet_check", ROOT / "vendor/fleet_check.py"), fleet)
