@@ -16,12 +16,40 @@ from itertools import count
 from ontolib.typed_graph import Graph, dependency_order
 
 __all__ = [
-    "a_star", "all_pairs_shortest_paths", "bellman_ford", "betweenness_centrality",
-    "clique_count", "closeness_centrality", "common_ancestors", "clustering_coefficient", "depth_first", "dijkstra",
-    "eigenvector_centrality", "greedy_coloring", "harmonic_centrality", "hits", "k_core", "katz_walk_score", "label_propagation",
-    "link_scores", "maximum_flow", "minimum_spanning_forest", "node_similarity",
-    "pagerank", "random_walk", "strongly_connected_components",
-    "transitive_closure", "transitive_reduction", "triangle_count", "yen_shortest_paths",
+    "a_star",
+    "all_pairs_shortest_paths",
+    "bellman_ford",
+    "betweenness_centrality",
+    "clique_count",
+    "closeness_centrality",
+    "clustering_coefficient",
+    "common_ancestors",
+    "conductance",
+    "depth_first",
+    "dijkstra",
+    "eigenvector_centrality",
+    "filtered_node_similarity",
+    "greedy_coloring",
+    "harmonic_centrality",
+    "hits",
+    "k_core",
+    "katz_walk_score",
+    "label_propagation",
+    "link_scores",
+    "louvain",
+    "maximum_flow",
+    "minimum_cost_maximum_flow",
+    "minimum_spanning_forest",
+    "modularity",
+    "node_similarity",
+    "pagerank",
+    "random_walk",
+    "simrank",
+    "strongly_connected_components",
+    "transitive_closure",
+    "transitive_reduction",
+    "triangle_count",
+    "yen_shortest_paths",
 ]
 
 
@@ -391,6 +419,10 @@ def node_similarity(graph, left, right, *, predicates=None, direction="out"):
     adj = _adjacency(graph, predicates, direction)
     _require_node(adj, left)
     _require_node(adj, right)
+    return _node_similarity(adj, left, right)
+
+
+def _node_similarity(adj, left, right):
     a, b = adj[left].keys(), adj[right].keys()
     common, union = len(a & b), len(a | b)
     return {
@@ -787,3 +819,243 @@ def katz_walk_score(graph, left, right, *, max_length, attenuation=0.1,
         if not mass:
             break
     return math.fsum(terms)
+
+
+def _partition(adj, labels):
+    if set(labels) != set(adj):
+        raise ValueError("community labels must cover exactly the projected vertices")
+    if any(not isinstance(label, (str, int)) or isinstance(label, bool)
+           for label in labels.values()):
+        raise ValueError("community labels must be strings or integers")
+
+
+def _modularity(adj, labels):
+    total = math.fsum(w for neighbors in adj.values() for w in neighbors.values())
+    if not total:
+        return None
+    internal, volume = Counter(), Counter()
+    for s, neighbors in adj.items():
+        label = labels[s]
+        for t, weight in neighbors.items():
+            volume[label] += weight
+            if labels[t] == label:
+                internal[label] += weight
+    return math.fsum(internal[c] / total - (v / total) ** 2 for c, v in volume.items())
+
+
+def modularity(graph, labels, *, predicates=None):
+    """Newman-Girvan modularity (resolution=1, undirected simple projection)."""
+    adj = _simple(graph, predicates)
+    _partition(adj, labels)
+    return _modularity(adj, labels)
+
+
+def conductance(graph, nodes, *, predicates=None):
+    """Cut size divided by the smaller side's volume; zero volume yields None."""
+    adj = _simple(graph, predicates)
+    if isinstance(nodes, (str, bytes)):
+        raise ValueError("nodes must be a collection")
+    side = set(nodes)
+    if not side <= adj.keys():
+        raise ValueError("unknown cut node")
+    left = sum(len(adj[n]) for n in side)
+    right = sum(len(adj[n]) for n in adj if n not in side)
+    if not min(left, right):
+        return None
+    cut = sum(t not in side for s in side for t in adj[s])
+    return cut / min(left, right)
+
+
+def louvain(graph, *, predicates=None, tolerance=1e-12, max_passes=50, max_levels=20):
+    """Deterministic, multilevel Louvain modularity heuristic for small graphs.
+
+    Start with singleton communities; greedily move vertices to neighboring
+    communities or a singleton if modularity increases, then contract communities.
+    Original loops/parallel edges follow the undirected simple projection.
+    Contracted internal edges are retained as double-counted diagonal weights.
+    Recomputes objective for candidate moves; deliberately not scalable GDS code.
+    """
+    tolerance = _iteration_parameters(tolerance, max_passes)
+    _integer(max_levels, "max_levels", 1)
+    original = _simple(graph, predicates)
+    original_labels = {n: n for n in original}
+    if not any(original.values()):
+        return {"labels": original_labels, "modularity": None, "levels": 0,
+                "passes": 0, "converged": True}
+    adj = original
+    members = {n: [n] for n in adj}
+    total_passes = 0
+    converged = False
+    for level in range(1, max_levels + 1):
+        labels = {n: i for i, n in enumerate(adj)}
+        value = _modularity(adj, labels)
+        stable = False
+        for _ in range(max_passes):
+            total_passes += 1
+            changed = False
+            for n in adj:
+                old = labels[n]
+                options = list(dict.fromkeys(labels[t] for t in adj[n] if t != n))
+                if sum(label == old for label in labels.values()) > 1:
+                    options.append(max(labels.values()) + 1)
+                best, best_value = old, value
+                for candidate in options:
+                    if candidate == old:
+                        continue
+                    labels[n] = candidate
+                    trial = _modularity(adj, labels)
+                    if trial > best_value + tolerance:
+                        best, best_value = candidate, trial
+                labels[n] = best
+                if best != old:
+                    value, changed = best_value, True
+            if not changed:
+                stable = True
+                break
+        groups = {}
+        for n in adj:
+            groups.setdefault(labels[n], []).extend(members[n])
+        original_labels = {n: group[0] for group in groups.values() for n in group}
+        if not stable:
+            break
+        if len(groups) == len(adj) or len(groups) == 1:
+            converged = True
+            break
+        merged = {label: {} for label in groups}
+        for s, neighbors in adj.items():
+            a = labels[s]
+            for t, weight in neighbors.items():
+                c = labels[t]
+                merged[a][c] = merged[a].get(c, 0.0) + weight
+        adj, members = merged, groups
+    return {"labels": {n: original_labels[n] for n in original},
+            "modularity": _modularity(original, original_labels), "levels": level,
+            "passes": total_passes, "converged": converged}
+
+
+def simrank(graph, *, predicates=None, direction="in", decay=0.8,
+            tolerance=1e-8, max_iterations=100):
+    """Pairwise unweighted SimRank, using synchronous neighbor-pair updates.
+
+    Diagonal is one; different nodes with an empty neighbor set score zero.
+    O(V^2) storage, dense reference computation, not a sparse approximation.
+    """
+    decay = _number(decay)
+    if not 0 <= decay < 1:
+        raise ValueError("decay must be in [0, 1)")
+    tolerance = _iteration_parameters(tolerance, max_iterations)
+    adj = _adjacency(graph, predicates, direction)
+    nodes = tuple(adj)
+    scores = {a: {b: float(a == b) for b in nodes} for a in nodes}
+    for iteration in range(1, max_iterations + 1):
+        updated = {a: {a: 1.0} for a in nodes}
+        residual = 0.0
+        for i, a in enumerate(nodes):
+            for b in nodes[i+1:]:
+                if adj[a] and adj[b]:
+                    value = decay * math.fsum(scores[s][t] for s in adj[a] for t in adj[b])
+                    value /= len(adj[a]) * len(adj[b])
+                else:
+                    value = 0.0
+                updated[a][b] = updated[b][a] = value
+                residual = max(residual, abs(value - scores[a][b]))
+        scores = updated
+        if residual <= tolerance:
+            break
+    return {"scores": {a: {b: scores[a][b] for b in nodes} for a in nodes},
+            "iterations": iteration, "residual": residual,
+            "converged": residual <= tolerance}
+
+
+def filtered_node_similarity(graph, sources, targets, *, predicates=None,
+                             direction="out", metric="jaccard", k=10, floor=0.0):
+    """Exact top-k binary-neighborhood matches restricted to declared IDs.
+
+    Excludes self pairs and undefined scores; ties preserve target order.
+    Existing node_similarity scoring is shared, not repeated.
+    """
+    _integer(k, "k", 1)
+    floor = _number(floor)
+    if not 0 <= floor <= 1 or metric not in ("jaccard", "overlap", "cosine"):
+        raise ValueError("invalid similarity floor or metric")
+    if isinstance(sources, (str, bytes)) or isinstance(targets, (str, bytes)):
+        raise ValueError("sources and targets must be collections of IDs")
+    adj = _adjacency(graph, predicates, direction)
+    sources, targets = list(dict.fromkeys(sources)), list(dict.fromkeys(targets))
+    for node in sources + targets:
+        _require_node(adj, node)
+    result = {}
+    for s in sources:
+        matches = []
+        for t in targets:
+            if s == t:
+                continue
+            score = _node_similarity(adj, s, t)[metric]
+            if score is not None and score >= floor:
+                matches.append({"node": t, "score": score})
+        result[s] = sorted(matches, key=lambda row: -row["score"])[:k]
+    return result
+
+
+def minimum_cost_maximum_flow(graph, source, sink, *, capacities, costs, predicates=None):
+    """Exact integral max flow of minimum cost, using successive shortest paths.
+
+    Each selected directed triple needs nonnegative integer capacity and cost.
+    Distinct parallel/antiparallel edges retain individual residual arcs.
+    Negative input costs are outside this reference implementation's contract;
+    negative residual reverse costs are required and handled by Bellman-Ford.
+    Self loops are ignored; outputs include their zero flow. No capacity scaling.
+    """
+    edges = _edges(graph, predicates)
+    adj = {node: [] for node in graph.nodes}
+    _require_node(adj, source)
+    _require_node(adj, sink)
+    if source == sink:
+        raise ValueError("source and sink must differ")
+    refs = {}
+    for s, p, t in edges:
+        edge = s, p, t
+        if edge not in capacities or edge not in costs:
+            raise ValueError("missing capacity or cost")
+        cap, cost = capacities[edge], costs[edge]
+        _integer(cap, "capacity", 0)
+        _integer(cost, "cost", 0)
+        if s != t:
+            refs[edge] = len(adj[s])
+            adj[s].append([t, len(adj[t]), cap, cost])
+            adj[t].append([s, len(adj[s])-1, 0, -cost])
+    value = 0
+    while True:
+        dist, parent = {source: 0}, {}
+        for _ in range(len(adj)-1):
+            changed = False
+            for s, arcs in adj.items():
+                if s not in dist:
+                    continue
+                for index, (t, _, cap, cost) in enumerate(arcs):
+                    if cap and (t not in dist or dist[s] + cost < dist[t]):
+                        dist[t], parent[t] = dist[s] + cost, (s, index)
+                        changed = True
+            if not changed:
+                break
+        if sink not in dist:
+            break
+        node, path = sink, []
+        while node != source:
+            s, i = parent[node]
+            path.append((s, i))
+            node = s
+        amount = min(adj[s][i][2] for s, i in path)
+        for s, i in path:
+            t, reverse, _, _ = adj[s][i]
+            adj[s][i][2] -= amount
+            adj[t][reverse][2] += amount
+        value += amount
+    flows = []
+    total_cost = 0
+    for s, p, t in edges:
+        edge = s, p, t
+        flow = capacities[edge] - adj[s][refs[edge]][2] if edge in refs else 0
+        flows.append({"source": s, "predicate": p, "target": t, "flow": flow})
+        total_cost += flow * costs[edge]
+    return {"value": value, "cost": total_cost, "flows": flows}

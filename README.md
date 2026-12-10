@@ -139,6 +139,12 @@ PageRank は任意の personalization、HITS・固有ベクトル中心性は収
 Clique Counting は厳密な指定サイズのクリーク数、Katz は指定長までの歩道の和です。
 Katz の無限級数や Neo4j GDS の実装一致を意味しません。
 
+コミュニティ・類似度・流量の参照APIとして、Louvain（多段縮約と
+modularity の改善、保証された大域最適解ではない）、modularity、conductance、
+SimRank、対象IDを限定した Node Similarity の top-k、最小費用最大流
+（非負整数の入力費用・容量、残余逆辺による費用改善）も提供します。
+計算量・収束・未定義値の契約は各公開関数の docstring を正とします。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
