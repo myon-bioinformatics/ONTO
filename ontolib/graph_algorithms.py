@@ -11,41 +11,52 @@ import heapq
 import math
 import random
 from collections import Counter, deque
-from itertools import count
+from itertools import combinations, count
 
 from ontolib.typed_graph import Graph, dependency_order
 
 __all__ = [
     "a_star",
     "all_pairs_shortest_paths",
+    "article_rank",
     "bellman_ford",
     "betweenness_centrality",
+    "bridges",
+    "celf",
     "clique_count",
     "closeness_centrality",
     "clustering_coefficient",
     "common_ancestors",
     "conductance",
+    "delta_stepping",
     "depth_first",
     "dijkstra",
+    "directed_steiner_tree",
     "eigenvector_centrality",
     "filtered_node_similarity",
+    "graph_isomorphism",
     "greedy_coloring",
     "harmonic_centrality",
     "hits",
     "k_core",
+    "k_spanning_tree",
     "katz_walk_score",
     "label_propagation",
     "link_scores",
     "louvain",
     "maximum_flow",
+    "maximum_k_cut",
     "minimum_cost_maximum_flow",
     "minimum_spanning_forest",
     "modularity",
     "node_similarity",
     "pagerank",
+    "prize_collecting_steiner_tree",
     "random_walk",
     "simrank",
+    "speaker_listener_label_propagation",
     "strongly_connected_components",
+    "subgraph_isomorphism",
     "transitive_closure",
     "transitive_reduction",
     "triangle_count",
@@ -1059,3 +1070,445 @@ def minimum_cost_maximum_flow(graph, source, sink, *, capacities, costs, predica
         flows.append({"source": s, "predicate": p, "target": t, "flow": flow})
         total_cost += flow * costs[edge]
     return {"value": value, "cost": total_cost, "flows": flows}
+
+
+def delta_stepping(graph, start, *, delta=1.0, predicates=None, direction="out", weights=None):
+    """Single-threaded Delta-Stepping, light-edge closure then heavy-edge relaxation.
+
+    Nonnegative finite weights and positive finite bucket width. As for Dijkstra,
+    parallel relations collapse to minimum cost; ties need not choose the same
+    predecessor. No concurrency or bucket-fusion optimization is claimed.
+    """
+    delta = _number(delta)
+    if delta <= 0:
+        raise ValueError("delta must be positive")
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    _require_node(adj, start)
+    dist, parent = {start: 0.0}, {}
+    buckets, pending = {0: {start: None}}, [0]
+    delta_num, delta_den = delta.as_integer_ratio()
+
+    def bucket(distance):
+        numerator, denominator = distance.as_integer_ratio()
+        return numerator * delta_den // (denominator * delta_num)
+
+    def relax(s, t, weight):
+        candidate = _add(dist[s], weight)
+        if t in dist and candidate >= dist[t]:
+            return
+        if t in dist:
+            buckets.get(bucket(dist[t]), {}).pop(t, None)
+        dist[t], parent[t] = candidate, s
+        index = bucket(candidate)
+        if not buckets.get(index):
+            buckets[index] = {}
+            heapq.heappush(pending, index)
+        buckets[index][t] = None
+
+    while pending:
+        index = heapq.heappop(pending)
+        settled = {}
+        while buckets.get(index):
+            frontier = tuple(buckets.pop(index))
+            for s in frontier:
+                if bucket(dist[s]) != index:
+                    continue
+                settled[s] = None
+                for t, weight in adj[s].items():
+                    if weight <= delta:
+                        relax(s, t, weight)
+        for s in settled:
+            for t, weight in adj[s].items():
+                if weight > delta:
+                    relax(s, t, weight)
+    return _path_result(adj, dist, parent)
+
+
+def article_rank(graph, *, predicates=None, direction="out", damping=0.85,
+                 tolerance=1e-10, max_iterations=200):
+    """Unweighted ArticleRank with average out-degree in the denominator.
+
+    Recurrence r(v)=(1-d)+d*sum(r(u)/(out_degree(u)+mean_out_degree)).
+    No dangling redistribution or output normalization; these are influence
+    scores, not probabilities. Reports L1 iterate residual and convergence.
+    """
+    tolerance = _iteration_parameters(tolerance, max_iterations)
+    damping = _number(damping)
+    if not 0 <= damping < 1:
+        raise ValueError("damping must be in [0, 1)")
+    adj = _adjacency(graph, predicates, direction)
+    if not adj:
+        return {"scores": {}, "iterations": 0, "residual": 0.0, "converged": True}
+    average = sum(map(len, adj.values())) / len(adj)
+    scores = dict.fromkeys(adj, 1.0)
+    for iteration in range(1, max_iterations + 1):
+        updated = dict.fromkeys(adj, 1 - damping)
+        for s, neighbors in adj.items():
+            if neighbors:
+                share = damping * scores[s] / (len(neighbors) + average)
+                for t in neighbors:
+                    updated[t] += share
+        residual = math.fsum(abs(updated[n] - scores[n]) for n in adj)
+        scores = updated
+        if residual <= tolerance:
+            break
+    return {"scores": scores, "iterations": iteration,
+            "residual": residual, "converged": residual <= tolerance}
+
+
+def bridges(graph, *, predicates=None):
+    """All bridges of the simple undirected projection, using iterative low links.
+
+    Reciprocal/parallel relationships are collapsed; self-loops do not count.
+    A projected bridge is not necessarily a bridge of the original multigraph.
+    """
+    adj = _simple(graph, predicates)
+    order = {n: i for i, n in enumerate(adj)}
+    discover, low, parent, result = {}, {}, {}, []
+    for start in adj:
+        if start in discover:
+            continue
+        discover[start] = low[start] = len(discover)
+        stack = [(start, iter(adj[start]))]
+        while stack:
+            node, neighbors = stack[-1]
+            other = next(neighbors, None)
+            if other is None:
+                stack.pop()
+                if node in parent:
+                    p = parent[node]
+                    low[p] = min(low[p], low[node])
+                    if low[node] > discover[p]:
+                        result.append(tuple(sorted((p, node), key=order.__getitem__)))
+            elif other not in discover:
+                parent[other] = node
+                discover[other] = low[other] = len(discover)
+                stack.append((other, iter(adj[other])))
+            elif parent.get(node) != other:
+                low[node] = min(low[node], discover[other])
+    return sorted(result, key=lambda e: (order[e[0]], order[e[1]]))
+
+
+def speaker_listener_label_propagation(graph, *, predicates=None, iterations=30,
+                                       min_association=0.2, seed=0):
+    """Seeded SLPA with asynchronous listener updates and frequency threshold.
+
+    Each speaker draws a label from its memory proportional to frequency;
+    the listener records a most-voted label (random ties). Retains overlapping
+    label memberships; no claim of unique or optimal communities.
+    """
+    _integer(iterations, "iterations", 0)
+    threshold = _number(min_association)
+    if not 0 < threshold <= 1:
+        raise ValueError("min_association must be in (0, 1]")
+    adj = _simple(graph, predicates)
+    rng = random.Random(seed)
+    memory = {node: Counter({node: 1}) for node in adj}
+    listeners = list(adj)
+    for _ in range(iterations):
+        rng.shuffle(listeners)
+        for node in listeners:
+            votes = Counter()
+            for speaker in adj[node]:
+                bag = memory[speaker]
+                label = rng.choices(tuple(bag), weights=tuple(bag.values()), k=1)[0]
+                votes[label] += 1
+            if votes:
+                largest = max(votes.values())
+                chosen = rng.choice([label for label, n in votes.items() if n == largest])
+                memory[node][chosen] += 1
+    return {node: {label: amount / memory[node].total()
+                   for label, amount in memory[node].items()
+                   if amount / memory[node].total() >= threshold}
+            for node in adj}
+
+
+def maximum_k_cut(graph, k, *, predicates=None, max_passes=100):
+    """Deterministic unweighted approximate maximum k-cut by local improvement.
+
+    At most k nonempty parts, initialized round-robin. Every move increases
+    the cut by at least one edge; stable means no improving one-node move.
+    """
+    _integer(k, "k", 1)
+    _integer(max_passes, "max_passes", 1)
+    adj = _simple(graph, predicates)
+    if not adj:
+        return {"labels": {}, "cut": 0, "edges": 0, "passes": 0, "converged": True}
+    k = min(k, len(adj))
+    labels = {n: i % k for i, n in enumerate(adj)}
+    for iteration in range(1, max_passes + 1):
+        changed = False
+        for node, neighbors in adj.items():
+            counts = Counter(labels[t] for t in neighbors)
+            old = labels[node]
+            best = min(range(k), key=lambda label: counts[label])
+            if counts[best] < counts[old]:
+                labels[node], changed = best, True
+        if not changed:
+            break
+    cut = sum(labels[s] != labels[t] for s in adj for t in adj[s]) // 2
+    return {"labels": labels, "cut": cut, "edges": sum(map(len, adj.values())) // 2,
+            "passes": iteration, "converged": not changed}
+
+
+def k_spanning_tree(graph, source, k, *, predicates=None, weights=None):
+    """Heuristic minimum-weight k-vertex tree from the source's weak component.
+
+    Reuse Kruskal's forest; prune highest-weight leaf edges until k vertices
+    remain. The source itself need not remain. A smaller component is returned
+    with complete=False. Does not certify the globally minimum k-tree.
+    """
+    _integer(k, "k", 1)
+    if isinstance(predicates, (str, bytes)):
+        raise ValueError("predicates must be a collection")
+    selected = None if predicates is None else tuple(predicates)
+    adj = _adjacency(graph, selected, "both", weights)
+    _require_node(adj, source)
+    component = {source, *graph.traverse(source, selected, direction="both")}
+    forest = minimum_spanning_forest(graph, predicates=selected, weights=weights)
+    edges = [(s, t, w) for s, t, w in forest["edges"] if s in component]
+    degrees = Counter(n for s, t, _ in edges for n in (s, t))
+    while len(component) > k:
+        index = max((i for i, (s, t, _) in enumerate(edges)
+                     if degrees[s] == 1 or degrees[t] == 1),
+                    key=lambda i: edges[i][2])
+        s, t, _ = edges.pop(index)
+        removed = s if degrees[s] == 1 else t
+        component.remove(removed)
+        degrees[s] -= 1
+        degrees[t] -= 1
+    return {"nodes": [n for n in adj if n in component], "edges": edges,
+            "weight": math.fsum(w for _, _, w in edges), "complete": len(component) == k}
+
+
+def _tree_candidates(edges, *, max_edges):
+    """Bounded exact edge-subset search, never silently truncates."""
+    if len(edges) > max_edges:
+        raise ValueError(f"exact tree search limited to {max_edges} projected edges")
+    for size in range(len(edges) + 1):
+        yield from combinations(edges, size)
+
+
+def directed_steiner_tree(graph, root, terminals, *, predicates=None, weights=None):
+    """Exact small directed Steiner tree, at most 18 projected nonloop edges.
+
+    Nonnegative finite costs. Searches edge subsets for a root-reachable tree
+    spanning all requested terminals, breaking cost ties by fewer edges.
+    Unreachable terminals return None; no graph mutation or inferred relation.
+    """
+    adj = _adjacency(graph, predicates, "out", weights, nonnegative=True)
+    _require_node(adj, root)
+    if isinstance(terminals, (str, bytes)):
+        raise ValueError("terminals must be a collection")
+    required = set(terminals)
+    if not required <= adj.keys():
+        raise ValueError("unknown terminal")
+    if required <= {root}:
+        return {"nodes": [root], "edges": [], "weight": 0.0}
+    reachable = set(_unweighted(adj, root)[0])
+    if not required <= reachable:
+        return None
+    edges = [(s, t, w) for s in adj for t, w in adj[s].items() if s != t and s in reachable]
+    best, best_key = None, None
+    for candidate in _tree_candidates(edges, max_edges=18):
+        weight = math.fsum(w for _, _, w in candidate)
+        key = weight, len(candidate)
+        if best_key is not None and key >= best_key:
+            continue
+        projection = {root: {}}
+        for s, t, w in candidate:
+            projection.setdefault(s, {})[t] = w
+            projection.setdefault(t, {})
+        if len(candidate) != len(projection) - 1:
+            continue
+        visited = set(_unweighted(projection, root)[0])
+        if visited == projection.keys() and required <= visited:
+            best, best_key = (visited, candidate), key
+    if best is None:
+        return None
+    visited, selected = best
+    return {"nodes": [n for n in adj if n in visited], "edges": list(selected),
+            "weight": best_key[0]}
+
+
+def prize_collecting_steiner_tree(graph, *, prizes, predicates=None, weights=None):
+    """Exact small undirected prize-collecting Steiner tree (nonempty).
+
+    Minimize selected edge costs plus uncollected vertex prizes. All costs and
+    prizes must be finite and nonnegative. Considers singletons, trees only,
+    and at most 18 projected nonloop edges. No approximation guarantee is used.
+    """
+    adj = _adjacency(graph, predicates, "both", weights, nonnegative=True)
+    if set(prizes) != set(adj):
+        raise ValueError("prizes must cover exactly the projected vertices")
+    prizes = {n: _number(p) for n, p in prizes.items()}
+    if any(p < 0 for p in prizes.values()):
+        raise ValueError("prizes must be nonnegative")
+    if not adj:
+        return None
+    order = {n: i for i, n in enumerate(adj)}
+    edges = [(s, t, w) for s in adj for t, w in adj[s].items() if order[s] < order[t]]
+    if len(edges) > 18:
+        raise ValueError("exact tree search limited to 18 projected edges")
+    total = math.fsum(prizes.values())
+    singleton = max(adj, key=prizes.__getitem__)
+    best_nodes, best_edges = {singleton}, ()
+    best_key = (math.fsum(p for n, p in prizes.items() if n != singleton), 0)
+    for candidate in _tree_candidates(edges, max_edges=18):
+        if not candidate:
+            continue
+        projection = {}
+        weight = math.fsum(w for _, _, w in candidate)
+        for s, t, w in candidate:
+            projection.setdefault(s, {})[t] = w
+            projection.setdefault(t, {})[s] = w
+        if len(candidate) != len(projection) - 1:
+            continue
+        missed = math.fsum(p for n, p in prizes.items() if n not in projection)
+        key = (_add(weight, missed), len(candidate))
+        if key >= best_key:
+            continue
+        visited = set(_unweighted(projection, next(iter(projection)))[0])
+        if visited == projection.keys():
+            best_nodes, best_edges, best_key = visited, candidate, key
+    collected = math.fsum(prizes[n] for n in best_nodes)
+    return {"nodes": [n for n in adj if n in best_nodes], "edges": list(best_edges),
+            "weight": math.fsum(w for _, _, w in best_edges),
+            "collected_prize": collected, "uncollected_prize": math.fsum(
+                p for n, p in prizes.items() if n not in best_nodes),
+            "objective": best_key[0], "total_prize": total}
+
+
+def celf(graph, k, *, predicates=None, probability=0.1, simulations=100, seed=0):
+    """CELF influence maximization on fixed independent-cascade live-edge samples.
+
+    The sample-average reachability objective is monotone submodular, so stale
+    marginal gains are valid upper bounds. Lazy greedy selection is exact for
+    that greedy sample objective, not for the global stochastic optimum.
+    """
+    _integer(k, "k", 0)
+    _integer(simulations, "simulations", 1)
+    probability = _number(probability)
+    if not 0 <= probability <= 1:
+        raise ValueError("probability must be in [0, 1]")
+    adj = _adjacency(graph, predicates, "out")
+    if k > len(adj):
+        raise ValueError("k exceeds number of nodes")
+    if not k:
+        return {"seeds": [], "estimated_spread": 0.0, "simulations": simulations,
+                "gain_evaluations": 0}
+    rng = random.Random(seed)
+    samples = [{s: {t: w for t, w in adj[s].items() if rng.random() < probability}
+                for s in adj} for _ in range(simulations)]
+    covered = [set() for _ in samples]
+    evaluations = 0
+
+    def reach(node):
+        return [set(_unweighted(sample, node)[0]) for sample in samples]
+
+    def gain(reachable):
+        nonlocal evaluations
+        evaluations += 1
+        return sum(len(row - already) for row, already in zip(reachable, covered))
+
+    queue = [(-gain(reach(node)), i, 0, node) for i, node in enumerate(adj)]
+    heapq.heapify(queue)
+    selected = []
+    while len(selected) < k:
+        negative, order, epoch, node = heapq.heappop(queue)
+        reachable = reach(node)
+        if epoch != len(selected):
+            heapq.heappush(queue, (-gain(reachable), order, len(selected), node))
+            continue
+        selected.append({"node": node, "marginal_spread": -negative / simulations})
+        for row, already in zip(reachable, covered):
+            already.update(row)
+    return {"seeds": selected, "estimated_spread": sum(map(len, covered)) / simulations,
+            "simulations": simulations, "gain_evaluations": evaluations}
+
+
+def _relation_pairs(graph, predicates):
+    pairs = {}
+    for s, p, t in _edges(graph, predicates):
+        pairs.setdefault((s, t), set()).add(p)
+    return pairs
+
+
+def subgraph_isomorphism(pattern, target, *, predicates=None, induced=True,
+                         match_types=True, max_states=100000):
+    """Exact typed directed subgraph match, returning one injective mapping or None.
+
+    Tests relation labels (including parallel predicates and self-loops) and,
+    by default, node types. Induced matching forbids extra selected edges
+    between mapped vertices; noninduced matching allows them. Node IDs and
+    other properties are not compared. Bounded feasibility backtracking;
+    raises on exhausted search budget instead of reporting a false nonmatch.
+    Not claimed to implement all VF2 pruning rules.
+    """
+    _integer(max_states, "max_states", 1)
+    if not isinstance(induced, bool) or not isinstance(match_types, bool):
+        raise ValueError("matching flags must be bool")
+    if isinstance(predicates, (str, bytes)):
+        raise ValueError("predicates must be a collection")
+    selected = None if predicates is None else tuple(predicates)
+    left, right = _relation_pairs(pattern, selected), _relation_pairs(target, selected)
+    if len(pattern.nodes) > len(target.nodes):
+        return None
+    if not pattern.nodes:
+        return {}
+    empty = frozenset()
+
+    def pair_matches(a, b, x, y):
+        p, q = left.get((a, b), empty), right.get((x, y), empty)
+        return p == q if induced else p <= q
+
+    def signatures(nodes, pairs):
+        outgoing = {n: Counter() for n in nodes}
+        incoming = {n: Counter() for n in nodes}
+        for (s, t), labels in pairs.items():
+            outgoing[s].update(labels)
+            incoming[t].update(labels)
+        return outgoing, incoming
+
+    lo, li = signatures(pattern.nodes, left)
+    ro, ri = signatures(target.nodes, right)
+    candidates = {a: [x for x in target.nodes
+                      if (not match_types or pattern.nodes[a]["type"] == target.nodes[x]["type"])
+                      and lo[a] <= ro[x] and li[a] <= ri[x] and pair_matches(a, a, x, x)]
+                  for a in pattern.nodes}
+    order = sorted(pattern.nodes, key=lambda n: (len(candidates[n]), -lo[n].total()-li[n].total()))
+    mapping, used, states = {}, set(), 0
+    stack = [iter(candidates[order[0]])]
+    while stack:
+        depth = len(stack) - 1
+        a = order[depth]
+        x = next(stack[-1], None)
+        if x is None:
+            stack.pop()
+            if stack:
+                prior = order[depth-1]
+                used.remove(mapping.pop(prior))
+            continue
+        states += 1
+        if states > max_states:
+            raise ValueError("subgraph search state budget exhausted")
+        if x in used or any(not pair_matches(a, b, x, y) or not pair_matches(b, a, y, x)
+                            for b, y in mapping.items()):
+            continue
+        mapping[a] = x
+        used.add(x)
+        if len(mapping) == len(order):
+            return {n: mapping[n] for n in pattern.nodes}
+        stack.append(iter(candidates[order[depth+1]]))
+    return None
+
+
+def graph_isomorphism(left, right, *, predicates=None, match_types=True, max_states=100000):
+    """Exact full typed directed graph isomorphism via the induced matcher."""
+    # Validate both even when node counts differ, as for all graph operations.
+    left.validate()
+    right.validate()
+    if len(left.nodes) != len(right.nodes):
+        return None
+    return subgraph_isomorphism(left, right, predicates=predicates, induced=True,
+                                match_types=match_types, max_states=max_states)
