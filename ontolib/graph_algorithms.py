@@ -1471,6 +1471,11 @@ def subgraph_isomorphism(pattern, target, *, predicates=None, induced=True,
     raises on exhausted search budget instead of reporting a false nonmatch.
     Not claimed to implement all VF2 pruning rules.
     """
+    return _match_graphs(pattern, target, predicates=predicates, induced=induced,
+                         match_types=match_types, max_states=max_states, full=False)
+
+
+def _match_graphs(pattern, target, *, predicates, induced, match_types, max_states, full):
     _integer(max_states, "max_states", 1)
     if not isinstance(induced, bool) or not isinstance(match_types, bool):
         raise ValueError("matching flags must be bool")
@@ -1478,7 +1483,7 @@ def subgraph_isomorphism(pattern, target, *, predicates=None, induced=True,
         raise ValueError("predicates must be a collection")
     selected = None if predicates is None else tuple(predicates)
     left, right = _relation_pairs(pattern, selected), _relation_pairs(target, selected)
-    if len(pattern.nodes) > len(target.nodes):
+    if len(pattern.nodes) > len(target.nodes) or (full and len(pattern.nodes) != len(target.nodes)):
         return None
     if not pattern.nodes:
         return {}
@@ -1531,13 +1536,8 @@ def subgraph_isomorphism(pattern, target, *, predicates=None, induced=True,
 
 def graph_isomorphism(left, right, *, predicates=None, match_types=True, max_states=100000):
     """Exact full typed directed graph isomorphism via the induced matcher."""
-    # Validate both even when node counts differ, as for all graph operations.
-    left.validate()
-    right.validate()
-    if len(left.nodes) != len(right.nodes):
-        return None
-    return subgraph_isomorphism(left, right, predicates=predicates, induced=True,
-                                match_types=match_types, max_states=max_states)
+    return _match_graphs(left, right, predicates=predicates, induced=True,
+                         match_types=match_types, max_states=max_states, full=True)
 
 
 def density(graph, *, predicates=None, direction="both"):

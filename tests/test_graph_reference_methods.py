@@ -195,6 +195,29 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         self.assertEqual(ga.subgraph_isomorphism(graph("", []), t), {})
         self.assertIsNone(ga.subgraph_isomorphism(p, graph("xy", [("x", "y")])))
 
+    def test_full_match_validates_configuration_before_size_mismatch(self):
+        small = graph("a", [])
+        large = graph("xy", [("x", "y")])
+        empty = graph("", [])
+        invalid = (
+            {"max_states": 0},
+            {"max_states": True},
+            {"match_types": "yes"},
+            {"predicates": "r"},
+            {"predicates": [""]},
+            {"predicates": [1]},
+        )
+        for left, right in ((small, large), (large, small), (small, empty),
+                            (small, small), (empty, empty)):
+            for kwargs in invalid:
+                with self.subTest(left=list(left.nodes), right=list(right.nodes), kwargs=kwargs):
+                    with self.assertRaises(ValueError):
+                        ga.graph_isomorphism(left, right, **kwargs)
+        self.assertIsNone(ga.graph_isomorphism(small, large))
+        self.assertIsNone(ga.graph_isomorphism(large, small))
+        self.assertEqual(ga.graph_isomorphism(empty, empty), {})
+        self.assertEqual(ga.graph_isomorphism(small, small, max_states=1), {"a": "a"})
+
     def test_match_backtrack_and_budget(self):
         p = graph("abc", [("a", "b"), ("b", "c")])
         t = graph("wxyz", [("w", "x"), ("x", "w"), ("y", "x"), ("x", "z")])
