@@ -73,6 +73,7 @@ __all__ = [
     "pagerank",
     "prize_collecting_steiner_tree",
     "random_walk",
+    "rooted_tree",
     "same_community",
     "simrank",
     "speaker_listener_label_propagation",
@@ -81,6 +82,8 @@ __all__ = [
     "transitive_closure",
     "transitive_reduction",
     "traveling_salesman",
+    "tree_lca",
+    "tree_partition_distance",
     "tree_partitions",
     "triangle_count",
     "weakly_connected_components",
@@ -1753,6 +1756,111 @@ def dag_longest_paths(graph, *, predicates=None, weights=None, start=None):
             if target not in dist or candidate > dist[target]:
                 dist[target], parent[target] = candidate, source
     return _path_result(outgoing, dist, parent)
+
+def rooted_tree(graph, *, predicate, root=None, parent_direction="out"):
+    """Validate a directed rooted tree and build a reusable structural snapshot.
+
+    Select exactly one predicate. Child -> parent is "out"; reverse is "in".
+    All graph vertices participate, including isolated vertices. A singleton
+    is a valid tree; an empty graph, multiple roots, multiple parents and
+    cycles are not. With no declared root, derive the unique root.
+    Returns parent/children, leaves, children-before-parent order and depth
+    in edges from root (zero at root). The snapshot does not observe later
+    graph changes; rebuild after mutation and do not modify its contents.
+    """
+    if not isinstance(predicate, str) or not predicate:
+        raise ValueError("select one nonempty tree predicate")
+    if parent_direction not in ("out", "in"):
+        raise ValueError("parent_direction must be out or in")
+    adj = _adjacency(graph, (predicate,), parent_direction)
+    if not adj or any(not isinstance(n, str) or not n for n in adj):
+        raise ValueError("expected nonempty string node IDs in a rooted tree")
+    roots = [node for node, parents in adj.items() if not parents]
+    if root is not None:
+        _require_node(adj, root)
+    if len(roots) != 1 or (root is not None and roots[0] != root):
+        raise ValueError("expected exactly one declared root")
+    root = roots[0]
+    children = {node: [] for node in sorted(adj)}
+    parent = {root: None}
+    for node, parents in adj.items():
+        if node == root:
+            continue
+        if len(parents) != 1:
+            raise ValueError("each nonroot must have exactly one selected parent")
+        ancestor, = parents
+        parent[node] = ancestor
+        children[ancestor].append(node)
+    for kids in children.values():
+        kids.sort()
+    order = dependency_order(children)
+    depth = {root: 0}
+    for node in reversed(order):
+        for child in children[node]:
+            depth[child] = depth[node] + 1
+    return {"root": root, "predicate": predicate,
+            "parent_direction": parent_direction, "parent": parent,
+            "children": children, "order": order, "depth": depth,
+            "leaves": [node for node, kids in children.items() if not kids]}
+
+
+def tree_lca(tree, nodes):
+    """Find the unique LCA and distances in an already validated rooted_tree.
+
+    Reuse its parent/depth snapshot without rebuilding or traversing the
+    entire graph. O(number of queried vertices * tree height); includes the
+    vertex itself. General DAGs with multiple parents use common_ancestors.
+    """
+    if isinstance(nodes, (str, bytes)):
+        raise ValueError("nodes must be a nonempty collection of IDs")
+    requested = list(dict.fromkeys(nodes))
+    if not requested:
+        raise ValueError("nodes must be nonempty")
+    parent, depth = tree["parent"], tree["depth"]
+    for node in requested:
+        _require_node(parent, node)
+    ancestor = requested[0]
+    for node in requested[1:]:
+        a, b = ancestor, node
+        while depth[a] > depth[b]:
+            a = parent[a]
+        while depth[b] > depth[a]:
+            b = parent[b]
+        while a != b:
+            a, b = parent[a], parent[b]
+        ancestor = a
+    return {"lowest_common_ancestor": ancestor,
+            "ancestor_distances": {node: depth[node] - depth[ancestor]
+                                   for node in requested}}
+
+
+def tree_partition_distance(left, right, *, left_predicates=None,
+                            right_predicates=None, left_root=None, right_root=None):
+    """Symmetric difference of nontrivial clades/splits on identical leaf IDs.
+
+    Use tree_partitions for both projections. Compare rooted with rooted or
+    unrooted with unrooted only. Internal IDs and degree-two subdivisions do
+    not matter; branch lengths and biological labels are not inferred.
+    The normalized distance divides by the sum of partition counts (zero
+    when both sets are empty), not by a theoretical maximum for the taxa.
+    """
+    if (left_root is None) != (right_root is None):
+        raise ValueError("compare trees with the same rootedness")
+    a = tree_partitions(left, predicates=left_predicates, root=left_root)
+    b = tree_partitions(right, predicates=right_predicates, root=right_root)
+    if a["leaves"] != b["leaves"]:
+        raise ValueError("tree comparison requires identical leaf IDs")
+    first = {tuple(row) for row in a["partitions"]}
+    second = {tuple(row) for row in b["partitions"]}
+    distance = len(first ^ second)
+    total = len(first) + len(second)
+    def ordered(rows):
+        return [list(row) for row in sorted(rows, key=lambda v: (len(v), v))]
+    return {"rooted": a["rooted"], "leaves": a["leaves"],
+            "shared": ordered(first & second), "left_only": ordered(first - second),
+            "right_only": ordered(second - first), "distance": distance,
+            "normalized_distance": distance / total if total else 0.0}
+
 
 def tree_partitions(graph, *, predicates=None, root=None):
     """Nontrivial leaf clades (rooted) or edge bipartitions (unrooted).
