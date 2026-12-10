@@ -1,8 +1,10 @@
 """Dependency-free graph algorithms on the canonical typed Graph.
 
 All functions are read-only. Predicates select the projection; parallel relations
-collapse to one neighbour (minimum cost for paths/forests). A direction of
-"both" means a simple undirected projection. Results include isolated nodes.
+normally collapse to one neighbour (minimum cost for shortest paths/forests).
+Degree counts preserve distinct relation occurrences; longest paths use maximum
+parallel cost. A direction of "both" means an undirected projection except where
+a function explicitly documents total directed incidences. Results include isolated nodes.
 These are small reference implementations, not Neo4j GDS compatibility APIs.
 """
 from __future__ import annotations
@@ -29,6 +31,9 @@ __all__ = [
     "common_ancestors",
     "conductance",
     "core_numbers",
+    "dag_longest_paths",
+    "degree_centrality",
+    "degree_counts",
     "delta_stepping",
     "density",
     "depth_first",
@@ -64,6 +69,7 @@ __all__ = [
     "transitive_closure",
     "transitive_reduction",
     "triangle_count",
+    "weakly_connected_components",
     "yen_shortest_paths",
 ]
 
@@ -1592,3 +1598,92 @@ def same_community(graph, left, right, *, labels):
     if left == right:
         raise ValueError("link endpoints must differ")
     return int(labels[left] == labels[right])
+
+
+def degree_counts(graph, *, predicates=None):
+    """Per-node directed in/out/total degree, including isolated vertices.
+
+    Count each selected predicate triple once. Distinct parallel relations
+    count separately; a self-loop adds one incoming and one outgoing edge.
+    These are relation-occurrence counts, not a simple-neighbour degree.
+    """
+    result = {node: {"in": 0, "out": 0, "total": 0} for node in graph.nodes}
+    for source, _, target in _edges(graph, predicates):
+        result[source]["out"] += 1
+        result[target]["in"] += 1
+    for row in result.values():
+        row["total"] = row["in"] + row["out"]
+    return result
+
+
+def degree_centrality(graph, *, predicates=None, direction="both", normalized=False):
+    """Directed relation-degree centrality from degree_counts.
+
+    "both" means total in+out incidences for this metric, not distinct
+    neighbours. Normalization divides by n-1 (singleton/empty => zero);
+    loops and parallel relations can yield a value above one.
+    """
+    if direction not in ("in", "out", "both") or not isinstance(normalized, bool):
+        raise ValueError("invalid direction or normalization")
+    key = "total" if direction == "both" else direction
+    degrees = degree_counts(graph, predicates=predicates)
+    if not normalized:
+        return {node: row[key] for node, row in degrees.items()}
+    denominator = len(degrees) - 1
+    return {node: row[key] / denominator if denominator > 0 else 0.0
+            for node, row in degrees.items()}
+
+
+def weakly_connected_components(graph, *, predicates=None):
+    """Weak components, including isolates, via the canonical Graph traversal.
+
+    Ignore edge direction for connectivity; preserve node insertion order
+    within and among components. Parallel edges do not increase membership.
+    """
+    if isinstance(predicates, (str, bytes)):
+        raise ValueError("predicates must be a collection of relation names")
+    selected = None if predicates is None else tuple(predicates)
+    _edges(graph, selected)  # validate the selected relation names and dangling edges
+    remaining = set(graph.nodes)
+    rank = {node: i for i, node in enumerate(graph.nodes)}
+    components = []
+    for node in graph.nodes:
+        if node not in remaining:
+            continue
+        component = [node, *graph.traverse(node, selected, direction="both")]
+        remaining.difference_update(component)
+        components.append(sorted(component, key=rank.__getitem__))
+    return components
+
+
+def dag_longest_paths(graph, *, predicates=None, weights=None, start=None):
+    """Longest directed paths in a DAG, with predecessors for reconstruction.
+
+    Use the canonical dependency_order cycle gate. Unit weights by default;
+    finite negative weights are allowed. Unlike shortest paths, parallel
+    relations select the maximum cost. Without start, paths may begin at any
+    vertex (zero-length allowed); otherwise unreachable distances are None.
+    A cycle anywhere in the selected graph raises CycleError.
+    """
+    outgoing = {node: {} for node in graph.nodes}
+    incoming = {node: set() for node in graph.nodes}
+    if start is not None:
+        _require_node(outgoing, start)
+    for source, predicate, target in _edges(graph, predicates):
+        edge = (source, predicate, target)
+        if weights is not None and edge not in weights:
+            raise ValueError("missing edge weight")
+        cost = 1 if weights is None else _number(weights[edge])
+        outgoing[source][target] = max(cost, outgoing[source].get(target, cost))
+        incoming[target].add(source)
+    order = dependency_order(incoming)
+    dist = dict.fromkeys(outgoing, 0) if start is None else {start: 0}
+    parent = {}
+    for source in order:
+        if source not in dist:
+            continue
+        for target, cost in outgoing[source].items():
+            candidate = _add(dist[source], cost)
+            if target not in dist or candidate > dist[target]:
+                dist[target], parent[target] = candidate, source
+    return _path_result(outgoing, dist, parent)
