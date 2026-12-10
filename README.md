@@ -145,6 +145,15 @@ SimRank、対象IDを限定した Node Similarity の top-k、最小費用最大
 （非負整数の入力費用・容量、残余逆辺による費用改善）も提供します。
 計算量・収束・未定義値の契約は各公開関数の docstring を正とします。
 
+追加の汎用演算として、逐次 Delta-Stepping、ArticleRank、橋検出、
+Speaker-Listener Label Propagation（重複所属）、近似最大 k-cut、
+k-頂点全域木のヒューリスティック、CELF（固定 live-edge 標本上の貪欲選択）、
+有向 Steiner 木・賞金収集 Steiner 木の小規模厳密解、
+型・述語・方向を保つ同型／部分グラフ同型判定を提供します。
+Steiner の厳密探索は最大18投影辺、同型判定は状態数の上限を設け、
+上限超過を解無しと混同しません。比較・予測は観測グラフを変更しません。
+種・遺伝子系統の推定など分野固有の処理は別の担当へ委譲します。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
