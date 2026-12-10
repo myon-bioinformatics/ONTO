@@ -95,6 +95,35 @@ hits = knowledgegraph.numeric_search(
 未測定・微量・推定値は事実値とは別に入力側の方針で扱い、未測定をゼロ補完しない。
 比較条件・重み・尺度・出典SHAを記録して初めて `SIMILAR_TO` 関係としてグラフに足す。近さだけでは同一性や食品の推奨を意味しない。
 
+## 共通グラフアルゴリズム（標準ライブラリ）
+
+`ontolib.graph_algorithms` は既存 `ontolib.typed_graph.Graph` を入力にする読み取り専用の
+グラフ演算です。BFS は既存 `Graph.traverse`、循環・トポロジカル順序は既存
+`knowledgegraph` / `dependency_order` を利用し、別のグラフ形式を増やしません。
+分析の分野別解釈は TopOntoLogy、分類・意味は TaxOntOy、論理的な根拠は OnTautoLogy、
+DB・Cypher/SPARQL は QueRyu の責務です。
+
+```python
+from ontolib.graph_algorithms import dijkstra, pagerank, transitive_reduction
+from ontolib.typed_graph import Graph
+
+graph = Graph()
+for node in ("A", "B", "C"):
+    graph.add(node, "Concept")
+graph.link("A", "narrower", "B")
+graph.link("B", "narrower", "C")
+graph.link("A", "narrower", "C")
+paths = dijkstra(graph, "A", predicates=["narrower"])
+scores = pagerank(graph, predicates=["narrower"])
+minimal = transitive_reduction(graph, "narrower")
+```
+
+公開関数一覧は実装の `__all__` を正本とします。
+方向・述語の投影、重みと容量の契約、非到達の None、反復の収束、
+近似・スコアと論理的真偽の違いを明示します。推移簡約は選択した DAG の
+到達可能性だけを保存し、元の主張・証跡を削除しません。
+Neo4j GDS を参考にした小規模参照実装であり、同一スコア・性能・全仕様への準拠は未検証です。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
