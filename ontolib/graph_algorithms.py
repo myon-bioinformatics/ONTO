@@ -68,6 +68,7 @@ __all__ = [
     "subgraph_isomorphism",
     "transitive_closure",
     "transitive_reduction",
+    "tree_partitions",
     "triangle_count",
     "weakly_connected_components",
     "yen_shortest_paths",
@@ -1687,3 +1688,42 @@ def dag_longest_paths(graph, *, predicates=None, weights=None, start=None):
             if target not in dist or candidate > dist[target]:
                 dist[target], parent[target] = candidate, source
     return _path_result(outgoing, dist, parent)
+
+def tree_partitions(graph, *, predicates=None, root=None):
+    """Nontrivial leaf clades (rooted) or edge bipartitions (unrooted).
+
+    The selected simple undirected projection must be a connected tree with
+    at least two vertices; parallel/reciprocal relations collapse, loops are
+    rejected. With a root, orient the tree away from it, excluding the root
+    from leaves. Without a root, choose the smaller side of each edge split,
+    breaking equal-size ties lexicographically. Singleton and full leaf sets
+    are excluded. Duplicate partitions (degree-two subdivisions) collapse.
+    Return sorted leaf IDs and sorted partitions; IDs must be strings.
+    Uses existing adjacency and BFS. Output size can be quadratic.
+    """
+    adj = _adjacency(graph, predicates, "both")
+    if (len(adj) < 2 or any(not isinstance(n, str) for n in adj)
+            or any(n in adj[n] for n in adj)
+            or sum(map(len, adj.values())) != 2 * (len(adj) - 1)):
+        raise ValueError("expected a simple tree projection with string IDs")
+    rooted = root is not None
+    anchor = root if rooted else min(adj)
+    _require_node(adj, anchor)
+    _, _, parents, order = _unweighted(adj, anchor)
+    if len(order) != len(adj):
+        raise ValueError("expected a connected tree projection")
+    leaves = {n for n in adj if len(adj[n]) == 1 and (not rooted or n != anchor)}
+    descendants = {n: {n} if n in leaves else set() for n in adj}
+    partitions = set()
+    for node in reversed(order[1:]):
+        side = descendants.pop(node)
+        parent, = parents[node]
+        descendants[parent].update(side)
+        if rooted:
+            if 1 < len(side) < len(leaves):
+                partitions.add(tuple(sorted(side)))
+        elif len(side) >= 2 and len(leaves) - len(side) >= 2:
+            left, right = tuple(sorted(side)), tuple(sorted(leaves - side))
+            partitions.add(min((left, right), key=lambda v: (len(v), v)))
+    return {"rooted": rooted, "leaves": sorted(leaves),
+            "partitions": [list(v) for v in sorted(partitions, key=lambda v: (len(v), v))]}
