@@ -178,6 +178,13 @@ eccentricity・radius・diameter、同一コミュニティ指標も公開しま
 前駆ノードを返します。TopOntoLogy などでは結果を専門的な構造分析・集計に利用します。
 既存の消費側の生データ重複件数・ID型・循環証跡を変更する移行は行いません。
 
+耐障害性の解析では `bridges`・`articulation_points`・
+`biconnected_components` が同一の反復 Low-Link 計算を利用します。
+二部グラフの `bipartite_partition` と Hopcroft–Karp による最大マッチング・
+最小点被覆、Hierholzer による Euler trail（辺の出現を保持）、
+負辺にも対応する Floyd–Warshall、Bron–Kerbosch の極大／最大クリークも提供します。
+各関数の明示的な投影契約に従い、未定義・探索予算超過を成功扱いしません。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、

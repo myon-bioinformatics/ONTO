@@ -301,5 +301,142 @@ class GraphMeasuresTests(unittest.TestCase):
             ga.same_community(g, "a", "missing", labels=labels)
 
 
+class CutAndMatchingTests(unittest.TestCase):
+    def test_low_links_and_blocks(self):
+        g = graph("abcdefq", [("a", "b"), ("b", "c"), ("c", "a"),
+                             ("c", "d"), ("d", "e"), ("e", "f"), ("f", "d")])
+        g.link("d", "other", "c")
+        g.link("q", "r", "q")
+        before = list(g.edges)
+        self.assertEqual(ga.bridges(g), [("c", "d")])
+        self.assertEqual(ga.articulation_points(g), ["c", "d"])
+        self.assertEqual(ga.biconnected_components(g),
+                         [["a", "b", "c"], ["c", "d"], ["d", "e", "f"], ["q"]])
+        self.assertEqual(ga.articulation_points(g, predicates=["other"]), [])
+        self.assertEqual(before, g.edges)
+        chain = graph([str(i) for i in range(1500)],
+                      [(str(i), str(i+1)) for i in range(1499)])
+        self.assertEqual(len(ga.articulation_points(chain)), 1498)
+        self.assertEqual(len(ga.biconnected_components(chain)), 1499)
+
+    def test_articulation_against_vertex_deletion_oracle(self):
+        nodes = list("abcde")
+        potential = list(combinations(nodes, 2))
+        rng = random.Random(31)
+        for case in range(48):
+            edges = [pair for pair in potential if rng.random() < .45]
+            g = graph(nodes, edges)
+            base = len(ga.weakly_connected_components(g))
+            expected = []
+            for node in nodes:
+                cut = graph([n for n in nodes if n != node],
+                            [(a, b) for a, b in edges if node not in (a, b)])
+                if len(ga.weakly_connected_components(cut)) > base:
+                    expected.append(node)
+            with self.subTest(case=case):
+                self.assertEqual(ga.articulation_points(g), expected)
+                blocks = ga.biconnected_components(g)
+                self.assertEqual(set(n for block in blocks for n in block), set(nodes))
+                for a, b in edges:
+                    self.assertEqual(sum(a in group and b in group for group in blocks), 1)
+
+    def test_bipartite_matching_exhaustive_small_oracle(self):
+        left, right = "ab", "xyz"
+        possible = [(a, b) for a in left for b in right]
+        for mask in range(1 << len(possible)):
+            edges = [e for i, e in enumerate(possible) if mask & (1 << i)]
+            g = graph(left + right, edges)
+            result = ga.hopcroft_karp(g, left=list(left))
+            optimum = max((len(pairs) for k in range(3) for pairs in combinations(edges, k)
+                           if len({a for a, _ in pairs}) == len(pairs)
+                           and len({b for _, b in pairs}) == len(pairs)), default=0)
+            with self.subTest(mask=mask):
+                self.assertEqual(result["cardinality"], optimum)
+                cover = set(result["minimum_vertex_cover"])
+                self.assertEqual(len(cover), optimum)
+                self.assertTrue(all(a in cover or b in cover for a, b in edges))
+                self.assertTrue(all(pair in edges for pair in result["pairs"]))
+                self.assertEqual(len({a for a, _ in result["pairs"]}), optimum)
+                self.assertEqual(len({b for _, b in result["pairs"]}), optimum)
+                self.assertEqual(ga.hopcroft_karp(g)["cardinality"], optimum)
+        g = graph("abxy", [("a", "x"), ("a", "y"), ("b", "x")])
+        self.assertEqual(set(ga.hopcroft_karp(g, left=["a", "b"])["pairs"]),
+                         {("a", "y"), ("b", "x")})
+
+    def test_bipartite_partition_invalid(self):
+        g = graph("abcq", [("a", "b"), ("b", "c")])
+        self.assertEqual(ga.bipartite_partition(g), {"left": ["a", "c", "q"], "right": ["b"]})
+        with self.assertRaises(ValueError):
+            ga.hopcroft_karp(g, left=["a", "b"])
+        g.link("c", "r", "a")
+        self.assertIsNone(ga.bipartite_partition(g))
+        with self.assertRaises(ValueError):
+            ga.hopcroft_karp(g)
+        g = graph("a", [("a", "a")])
+        self.assertIsNone(ga.bipartite_partition(g))
+        self.assertEqual(ga.hopcroft_karp(graph("", []))["cardinality"], 0)
+
+
+class ExtraTraversalTests(unittest.TestCase):
+    def test_eulerian_occurrences_and_direction(self):
+        g = graph("abcq", [("a", "b"), ("b", "a"), ("a", "a"), ("a", "c")])
+        g.link("a", "other", "b")
+        g.link("b", "other", "a")
+        for directed in (True, False):
+            report = ga.eulerian_trail(g, directed=directed, start="a")
+            self.assertIsNotNone(report)
+            self.assertEqual(report["nodes"][0], "a")
+            self.assertEqual(report["nodes"][-1], "c")
+            self.assertFalse(report["circuit"])
+            self.assertCountEqual(report["edges"], g.edges)
+            for u, v, (s, _, t) in zip(report["nodes"], report["nodes"][1:], report["edges"]):
+                self.assertTrue((u, v) == (s, t) or not directed and (u, v) == (t, s))
+        self.assertIsNone(ga.eulerian_trail(g, start="c"))
+        self.assertIsNone(ga.eulerian_trail(g, start="q", directed=False))
+        self.assertTrue(ga.eulerian_trail(g, predicates=["other"])["circuit"])
+        bad = graph("abcd", [("a", "b"), ("b", "a"), ("c", "d"), ("d", "c")])
+        self.assertIsNone(ga.eulerian_trail(bad))
+        self.assertIsNone(ga.eulerian_trail(bad, directed=False))
+        self.assertEqual(ga.eulerian_trail(graph("ab", []), start="b"),
+                         {"nodes": ["b"], "edges": [], "circuit": True})
+        self.assertIsNone(ga.eulerian_trail(graph("abc", [("a", "b"), ("a", "c")])))
+
+    def test_floyd_warshall_cross_algorithm(self):
+        g = graph("abcdq", [("a", "b"), ("b", "c"), ("a", "c"), ("c", "d")])
+        weights = dict(zip(g.edges, [3, 2, 9, 1]))
+        self.assertEqual(ga.floyd_warshall(g, weights=weights),
+                         ga.all_pairs_shortest_paths(g, weights=weights))
+        weights[g.edges[1]] = -2
+        result = ga.floyd_warshall(g, weights=weights)
+        self.assertEqual(result["a"]["d"], 2)
+        for n in g.nodes:
+            self.assertEqual(result[n], ga.bellman_ford(g, n, weights=weights)["distance"])
+        g.link("q", "r", "q")
+        weights[g.edges[-1]] = -1
+        with self.assertRaisesRegex(ValueError, "negative cycle"):
+            ga.floyd_warshall(g, weights=weights)
+
+    def test_maximal_cliques_exhaustive_subset_oracle(self):
+        nodes = list("abcde")
+        rng = random.Random(47)
+        for case in range(32):
+            edges = [e for e in combinations(nodes, 2) if rng.random() < .55]
+            pairs = {frozenset(e) for e in edges}
+            g = graph(nodes, edges)
+            all_cliques = [frozenset(group) for k in range(1, len(nodes)+1)
+                           for group in combinations(nodes, k)
+                           if all(frozenset(pair) in pairs for pair in combinations(group, 2))]
+            expected = {group for group in all_cliques if not any(group < c for c in all_cliques)}
+            actual = ga.maximal_cliques(g)
+            with self.subTest(case=case):
+                self.assertEqual({frozenset(c) for c in actual}, expected)
+                self.assertEqual(len(actual), len(expected))
+                self.assertEqual(len(ga.maximum_clique(g)), max(map(len, expected)))
+        self.assertEqual(ga.maximal_cliques(graph("", [])), [])
+        self.assertEqual(ga.maximum_clique(graph("q", [])), ["q"])
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.maximal_cliques(graph("abc", [("a", "b"), ("b", "c")]), max_states=1)
+
+
 if __name__ == "__main__":
     unittest.main()
