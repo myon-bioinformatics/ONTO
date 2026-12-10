@@ -166,6 +166,13 @@ Steiner の厳密探索は最大18投影辺、同型判定は状態数の上限�
 eccentricity・radius・diameter、同一コミュニティ指標も公開します。
 到達不能な距離や空グラフの半径・直径をゼロと混同せず null にします。
 
+次数の正本は `degree_counts`（並行関係と自己ループを含む入・出・合計次数）と
+`degree_centrality`（必要時に正規化）、弱連結成分は
+`weakly_connected_components`（孤立ノードを含む既存 Graph の探索）です。
+`dag_longest_paths` は既存の依存順序と循環検査を使い、重み付きの最大距離と
+前駆ノードを返します。TopOntoLogy などでは結果を専門的な構造分析・集計に利用します。
+既存の消費側の生データ重複件数・ID型・循環証跡を変更する移行は行いません。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、

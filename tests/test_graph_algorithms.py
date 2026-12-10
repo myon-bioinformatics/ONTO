@@ -173,5 +173,59 @@ class GraphAlgorithmsTest(unittest.TestCase):
             ga.pagerank(g)
 
 
+class StructuralTransferTests(unittest.TestCase):
+    def test_degree_multiplicity_self_loop_and_isolates(self):
+        g = graph("abcd", [("a", "r", "b"), ("a", "q", "b"), ("b", "r", "a"),
+                           ("b", "r", "b"), ("b", "r", "c")])
+        self.assertEqual(ga.degree_counts(g),
+                         {"a": {"in": 1, "out": 2, "total": 3},
+                          "b": {"in": 3, "out": 3, "total": 6},
+                          "c": {"in": 1, "out": 0, "total": 1},
+                          "d": {"in": 0, "out": 0, "total": 0}})
+        self.assertEqual(ga.degree_centrality(g, direction="in", predicates=["r"]),
+                         {"a": 1, "b": 2, "c": 1, "d": 0})
+        self.assertEqual(ga.degree_centrality(g, normalized=True)["b"], 2.0)
+        self.assertEqual(ga.degree_centrality(graph("a", []), normalized=True), {"a": 0.0})
+        self.assertEqual(ga.degree_counts(graph("", [])), {})
+        with self.assertRaises(ValueError):
+            ga.degree_centrality(g, direction="unknown")
+        with self.assertRaises(ValueError):
+            ga.degree_centrality(g, normalized=1)
+
+    def test_weak_components_filters_and_read_only(self):
+        g = graph("abcdex", [("c", "r", "a"), ("a", "r", "b"), ("d", "q", "b"),
+                             ("d", "q", "e"), ("e", "r", "d"), ("x", "q", "x")])
+        before = list(g.edges)
+        self.assertEqual(ga.weakly_connected_components(g), [list("abcde"), ["x"]])
+        self.assertEqual(ga.weakly_connected_components(g, predicates=iter(["r"])),
+                         [list("abc"), list("de"), ["x"]])
+        self.assertEqual(ga.weakly_connected_components(g, predicates=[]),
+                         [[n] for n in "abcdex"])
+        self.assertEqual(ga.weakly_connected_components(graph("", [])), [])
+        self.assertEqual(before, g.edges)
+        with self.assertRaises(ValueError):
+            ga.weakly_connected_components(g, predicates="r")
+        g.link("a", "q", "missing")
+        with self.assertRaises(GraphError):
+            ga.weakly_connected_components(g, predicates=["r"])
+
+    def test_dag_longest_paths_weighted_parallel_and_negative(self):
+        g = graph("abcde", [("a", "r", "b"), ("a", "q", "b"), ("a", "r", "c"),
+                            ("b", "r", "d"), ("c", "r", "d")])
+        weights = dict(zip(g.edges, [2, 5, 7, 4, -2]))
+        result = ga.dag_longest_paths(g, weights=weights, start="a")
+        self.assertEqual(result["distance"], {"a": 0, "b": 5, "c": 7, "d": 9, "e": None})
+        self.assertEqual(result["predecessor"]["d"], "b")
+        self.assertEqual(ga.dag_longest_paths(g, predicates=["r"])["distance"],
+                         dict(zip("abcde", [0, 1, 1, 2, 0])))
+        self.assertEqual(ga.dag_longest_paths(g, weights=weights, start="c")["distance"]["d"], -2)
+        self.assertEqual(ga.dag_longest_paths(graph("", []))["distance"], {})
+        with self.assertRaises(ValueError):
+            ga.dag_longest_paths(g, weights={})
+        g.link("e", "r", "e")
+        with self.assertRaises(CycleError):
+            ga.dag_longest_paths(g, start="a")
+
+
 if __name__ == "__main__":
     unittest.main()
