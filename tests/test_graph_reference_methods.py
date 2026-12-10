@@ -7,6 +7,7 @@ import unittest
 from itertools import combinations
 
 from ontolib import graph_algorithms as ga
+from ontolib import knowledgegraph as kg
 from onto import Graph
 
 
@@ -573,6 +574,68 @@ class MatrixAndKatzTests(unittest.TestCase):
         g.link("a", "r", "a")
         with self.assertRaisesRegex(ValueError, "contraction"):
             ga.katz_score(g, "a", "b", attenuation=.5)
+
+
+class OccurrenceGraphTests(unittest.TestCase):
+    def test_occurrences_parallel_loop_and_directed_witness(self):
+        edges = [("a", "r", "b"), ("a", "r", "b"), ("b", "r", "a"), ("a", "r", "a"),
+                 ("c", "r", "d")]
+        basis = kg.edge_cycle_basis(edges)
+        self.assertEqual(basis["counts"], {"nodes": 4, "edges": 5, "components": 2})
+        self.assertEqual(basis["independent_cycles"], 3)
+        self.assertEqual(len(basis["cycles"]), 3)
+        masks = {sum(1 << i for i in cycle) for cycle in basis["cycles"]}
+        self.assertEqual(len(masks), 3)
+        self.assertEqual(kg.edge_directed_cycle(edges), [3])
+        self.assertIsNone(kg.edge_directed_cycle(edges[:2]))
+        self.assertEqual(kg.edge_directed_cycle(edges[:3], keys=[3, 1, 2]), [1, 2])
+        self.assertEqual(kg.edge_articulation_points(edges), [])
+        g = graph("abcd", [("a", "b"), ("b", "a"), ("a", "a"), ("c", "d")])
+        self.assertEqual(ga.cycle_basis(g)["independent_cycles"], 2)
+        self.assertEqual(ga.directed_cycle(g), [("a", "r", "a")])
+        self.assertIsNone(ga.directed_cycle(g, predicates=["other"]))
+
+    def test_dominance_against_vertex_removal_and_cut_reuse(self):
+        rng = random.Random(721)
+        for _ in range(50):
+            nodes = list("abcdef")
+            edges = [(s, t) for s in nodes for t in nodes if rng.random() < .22]
+            g = graph(nodes, edges)
+            roots = rng.sample(nodes, rng.randrange(1, 3))
+            base = set(roots)
+            for root in roots:
+                base.update(g.traverse(root))
+            result = ga.immediate_dominators(g, roots)
+            self.assertEqual(result["unreachable"], sorted(set(nodes)-base))
+            for skip in nodes:
+                reachable = set(roots)-{skip}
+                stack = list(reachable)
+                while stack:
+                    n = stack.pop()
+                    for s, t in edges:
+                        if s == n and t != skip and t not in reachable:
+                            reachable.add(t)
+                            stack.append(t)
+                self.assertEqual(result["dominated"].get(skip, []), sorted(base-reachable))
+            self.assertEqual(kg.edge_articulation_points(g.edges, nodes=nodes),
+                             sorted(ga.articulation_points(g)))
+        g = graph(["a", "b", "c", "d", "z"],
+                  [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")])
+        self.assertEqual(ga.immediate_dominators(g, ["a"])["immediate_dominators"],
+                         {"a": None, "b": "a", "c": "a", "d": "a"})
+        self.assertEqual(ga.immediate_dominators(g, ["d"], direction="in")["immediate_dominators"],
+                         {"d": None, "b": "d", "c": "d", "a": "d"})
+        chain = [(str(i), "r", str(i+1)) for i in range(1200)]
+        deep = kg.edge_dominators(chain, ["0"])
+        self.assertEqual(len(deep["dominated"]["0"]), 1201)
+        self.assertEqual(deep["immediate_dominators"]["1200"], "1199")
+        for invalid in ([], "a", ["missing"]):
+            with self.assertRaises(ValueError):
+                ga.immediate_dominators(g, invalid)
+        with self.assertRaises(ValueError):
+            kg.edge_cycle_basis([("a", "r", "b")], keys=[])
+        with self.assertRaises(ValueError):
+            kg.edge_directed_cycle([("a", "", "b")])
 
 
 if __name__ == "__main__":

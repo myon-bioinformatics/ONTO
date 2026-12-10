@@ -16,6 +16,7 @@ from collections import Counter, deque
 from itertools import combinations, count
 
 from onto import Graph, dependency_order
+from .knowledgegraph import edge_cycle_basis, edge_directed_cycle, edge_dominators, undirected_low_links
 
 __all__ = [
     "a_star",
@@ -35,6 +36,7 @@ __all__ = [
     "common_ancestors",
     "conductance",
     "core_numbers",
+    "cycle_basis",
     "dag_longest_paths",
     "degree_centrality",
     "degree_counts",
@@ -42,6 +44,7 @@ __all__ = [
     "density",
     "depth_first",
     "dijkstra",
+    "directed_cycle",
     "directed_steiner_tree",
     "distance_summary",
     "eigenvector_centrality",
@@ -55,6 +58,7 @@ __all__ = [
     "harmonic_centrality",
     "hits",
     "hopcroft_karp",
+    "immediate_dominators",
     "k_core",
     "k_spanning_tree",
     "katz_score",
@@ -1211,59 +1215,37 @@ def article_rank(graph, *, predicates=None, direction="out", damping=0.85,
 
 
 def _low_links(graph, predicates, *, blocks=False):
-    """One iterative undirected low-link traversal shared by all cut queries."""
-    adj = _simple(graph, predicates)
-    rank = {n: i for i, n in enumerate(adj)}
-    discover, low, parent = {}, {}, {}
-    children = Counter()
-    points, cuts, components, edges = set(), [], [], []
-    for start in adj:
-        if start in discover:
-            continue
-        discover[start] = low[start] = len(discover)
-        if blocks and not adj[start]:
-            components.append([start])
-        stack = [(start, iter(adj[start]))]
-        while stack:
-            node, neighbors = stack[-1]
-            other = next(neighbors, None)
-            if other is None:
-                stack.pop()
-                if node not in parent:
-                    if children[node] > 1:
-                        points.add(node)
-                    continue
-                p = parent[node]
-                low[p] = min(low[p], low[node])
-                if low[node] > discover[p]:
-                    cuts.append(tuple(sorted((p, node), key=rank.__getitem__)))
-                if low[node] >= discover[p]:
-                    if p in parent:
-                        points.add(p)
-                    if blocks:
-                        vertices = set()
-                        while edges:
-                            edge = edges.pop()
-                            vertices.update(edge)
-                            if edge == (p, node):
-                                break
-                        components.append(sorted(vertices, key=rank.__getitem__))
-            elif other not in discover:
-                parent[other] = node
-                children[node] += 1
-                discover[other] = low[other] = len(discover)
-                if blocks:
-                    edges.append((node, other))
-                stack.append((other, iter(adj[other])))
-            elif parent.get(node) != other and discover[other] < discover[node]:
-                low[node] = min(low[node], discover[other])
-                if blocks:
-                    edges.append((node, other))
-    return {
-        "bridges": sorted(cuts, key=lambda e: (rank[e[0]], rank[e[1]])),
-        "articulation_points": [n for n in adj if n in points],
-        "biconnected_components": sorted(components, key=lambda group: [rank[n] for n in group]),
-    }
+    return undirected_low_links(_simple(graph, predicates), blocks=blocks)
+
+
+def cycle_basis(graph, *, predicates=None):
+    """Fundamental basis of selected Graph triples, in projected edge order."""
+    edges = _edges(graph, predicates)
+    result = edge_cycle_basis(edges)
+    result["cycles"] = [[edges[index] for index in cycle] for cycle in result["cycles"]]
+    return result
+
+
+def directed_cycle(graph, *, predicates=None):
+    """Shortest directed cycle of selected triples, or None."""
+    edges = _edges(graph, predicates)
+    indices = edge_directed_cycle(edges)
+    return None if indices is None else [edges[index] for index in indices]
+
+
+def immediate_dominators(graph, roots, *, predicates=None, direction="out"):
+    """Multi-entry dominance over selected Graph triples; unreachable separate."""
+    if direction not in ("out", "in"):
+        raise ValueError("direction must be out or in")
+    edges = _edges(graph, predicates)
+    if isinstance(roots, (str, bytes)):
+        raise ValueError("roots must be a collection of IDs")
+    roots = list(roots)
+    for root in roots:
+        _require_node(graph.nodes, root)
+    if direction == "in":
+        edges = [(t, p, s) for s, p, t in edges]
+    return edge_dominators(edges, roots, nodes=graph.nodes)
 
 
 def bridges(graph, *, predicates=None):
