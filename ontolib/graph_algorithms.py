@@ -16,7 +16,7 @@ from collections import Counter, deque
 from itertools import combinations, count
 
 from onto import Graph, dependency_order
-from .knowledgegraph import edge_cycle_basis, edge_directed_cycle, edge_dominators, undirected_low_links
+from .knowledgegraph import edge_collapse_reciprocal, edge_cycle_basis, edge_directed_cycle, edge_dominators, edge_transitivity_witness, undirected_low_links
 
 __all__ = [
     "a_star",
@@ -32,6 +32,7 @@ __all__ = [
     "celf",
     "clique_count",
     "closeness_centrality",
+    "collapse_reciprocal",
     "clustering_coefficient",
     "common_ancestors",
     "conductance",
@@ -85,6 +86,7 @@ __all__ = [
     "subgraph_isomorphism",
     "transitive_closure",
     "transitive_reduction",
+    "transitivity_witness",
     "traveling_salesman",
     "tree_lca",
     "tree_partition_distance",
@@ -1216,6 +1218,19 @@ def article_rank(graph, *, predicates=None, direction="out", damping=0.85,
 
 def _low_links(graph, predicates, *, blocks=False):
     return undirected_low_links(_simple(graph, predicates), blocks=blocks)
+
+
+def collapse_reciprocal(graph, directions, *, predicates=None):
+    """Retained selected triples after declared symmetric relations are folded."""
+    edges = _edges(graph, predicates)
+    return [edges[index] for index in edge_collapse_reciprocal(edges, directions)]
+
+
+def transitivity_witness(graph, *, predicates=None):
+    """Two selected triples whose distinct-endpoint chord is absent, or None."""
+    edges = _edges(graph, predicates)
+    indices = edge_transitivity_witness(edges)
+    return None if indices is None else [edges[index] for index in indices]
 
 
 def cycle_basis(graph, *, predicates=None):
