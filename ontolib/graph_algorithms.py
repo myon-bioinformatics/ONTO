@@ -16,12 +16,12 @@ from itertools import count
 from ontolib.typed_graph import Graph, dependency_order
 
 __all__ = [
-    "all_pairs_shortest_paths", "bellman_ford", "betweenness_centrality",
-    "closeness_centrality", "clustering_coefficient", "depth_first", "dijkstra",
-    "greedy_coloring", "harmonic_centrality", "k_core", "label_propagation",
+    "a_star", "all_pairs_shortest_paths", "bellman_ford", "betweenness_centrality",
+    "clique_count", "closeness_centrality", "common_ancestors", "clustering_coefficient", "depth_first", "dijkstra",
+    "eigenvector_centrality", "greedy_coloring", "harmonic_centrality", "hits", "k_core", "katz_walk_score", "label_propagation",
     "link_scores", "maximum_flow", "minimum_spanning_forest", "node_similarity",
     "pagerank", "random_walk", "strongly_connected_components",
-    "transitive_closure", "transitive_reduction", "triangle_count",
+    "transitive_closure", "transitive_reduction", "triangle_count", "yen_shortest_paths",
 ]
 
 
@@ -249,22 +249,79 @@ def transitive_reduction(graph, predicate):
             if not any(t in reachable[other] for other in adj[s] if other != t)]
 
 
+def common_ancestors(graph, nodes, *, predicate, parent_direction="out"):
+    """All common and all lowest common ancestors of one or more DAG vertices.
+
+    Select one declared ancestry predicate, never all relations by default.
+    parent_direction="out" means child -> parent; "in" means parent -> child.
+    An ancestor includes the vertex itself (distance zero). Depth is the longest
+    root-to-node path in vertices (root = 1), distance the shortest number of
+    selected edges. Multiple incomparable lowest common ancestors are retained.
+    Missing links are unknown biological history, not proof of unrelatedness.
+    Cycles anywhere in the selected projection raise CycleError.
+    """
+    if parent_direction not in ("out", "in"):
+        raise ValueError("parent_direction must be out or in")
+    if isinstance(nodes, (str, bytes)):
+        raise ValueError("nodes must be a nonempty collection of IDs")
+    requested = list(dict.fromkeys(nodes))
+    if not requested:
+        raise ValueError("nodes must be nonempty")
+    parents = _adjacency(graph, (predicate,), parent_direction)
+    for node in requested:
+        _require_node(parents, node)
+    order = dependency_order(parents)
+    depths = {}
+    for node in order:
+        depths[node] = 1 + max((depths[p] for p in parents[node]), default=0)
+    distances = {node: _unweighted(parents, node)[0] for node in requested}
+    common = set.intersection(*(set(row) for row in distances.values()))
+    # The common set is upward closed: a non-lowest common ancestor must
+    # have at least one immediate common child.
+    above = {p for node in common for p in parents[node]}
+    return {
+        "nodes": requested,
+        "predicate": predicate,
+        "parent_direction": parent_direction,
+        "common_ancestors": [node for node in parents if node in common],
+        "lowest_common_ancestors": [node for node in parents if node in common - above],
+        "ancestor_distances": {node: {a: row[a] for a in parents if a in row}
+                               for node, row in distances.items()},
+        "depth": {node: depths[node] for node in parents},
+        "max_depth": max(depths.values(), default=0),
+    }
+
+
 def pagerank(graph, *, predicates=None, direction="out", damping=0.85,
-             tolerance=1e-10, max_iterations=200):
-    """Unweighted PageRank with uniform dangling redistribution and L1 residual."""
+             tolerance=1e-10, max_iterations=200, personalization=None):
+    """Unweighted PageRank; optional nonnegative personalization weights.
+
+    Missing personalization keys have weight zero; unknown keys are rejected.
+    Dangling mass is redistributed by the same teleportation distribution."""
     damping, tolerance = _number(damping), _number(tolerance)
     _integer(max_iterations, "max_iterations", 1)
     if not 0 <= damping < 1 or tolerance <= 0:
         raise ValueError("invalid PageRank parameters")
     adj = _adjacency(graph, predicates, direction)
     n = len(adj)
+    if personalization is not None and not set(personalization) <= set(adj):
+        raise ValueError("unknown personalization node")
     if not n:
         return {"scores": {}, "iterations": 0, "residual": 0.0, "converged": True}
-    scores = dict.fromkeys(adj, 1.0 / n)
+    if personalization is None:
+        prior = dict.fromkeys(adj, 1.0 / n)
+    else:
+        prior = {node: _number(personalization.get(node, 0)) for node in adj}
+        if any(value < 0 for value in prior.values()) or not max(prior.values()):
+            raise ValueError("personalization must have positive total nonnegative weight")
+        scale = max(prior.values())
+        total = math.fsum(value / scale for value in prior.values())
+        prior = {node: value / scale / total for node, value in prior.items()}
+    scores = prior.copy()
     for iteration in range(1, max_iterations + 1):
         dangling = math.fsum(scores[node] for node in adj if not adj[node])
-        base = (1 - damping + damping * dangling) / n
-        updated = dict.fromkeys(adj, base)
+        base = 1 - damping + damping * dangling
+        updated = {node: base * prior[node] for node in adj}
         for node, neighbors in adj.items():
             if neighbors:
                 share = damping * scores[node] / len(neighbors)
@@ -517,3 +574,216 @@ def maximum_flow(graph, source, sink, *, predicates=None, capacities):
         value += amount
     return {"value": value, "source_side": [node for node in residual if node in parent],
             "sink_side": [node for node in residual if node not in parent]}
+
+
+def _restore_path(predecessor, start, goal):
+    if start == goal:
+        return [start]
+    if predecessor.get(goal) is None:
+        return None
+    path = [goal]
+    while path[-1] != start:
+        path.append(predecessor[path[-1]])
+    return list(reversed(path))
+
+
+def a_star(graph, start, goal, *, heuristic, predicates=None, direction="out", weights=None):
+    """Exact A* with an explicitly supplied consistent, nonnegative heuristic.
+
+    heuristic maps every projected node to a finite estimate; h(goal)=0.
+    Consistency is checked on all projected edges, including unreachable ones.
+    A missing path yields {"path": None, "distance": None}.
+    """
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    _require_node(adj, start)
+    _require_node(adj, goal)
+    if set(heuristic) != set(adj):
+        raise ValueError("heuristic must cover exactly the projected vertices")
+    h = {node: _number(heuristic[node]) for node in adj}
+    if h[goal] != 0 or any(v < 0 for v in h.values()):
+        raise ValueError("heuristic must be nonnegative and zero at goal")
+    if any(h[s] > _add(w, h[t]) for s in adj for t, w in adj[s].items()):
+        raise ValueError("inconsistent heuristic")
+    seq = count()
+    dist, parent = {start: 0.0}, {}
+    queue = [(h[start], next(seq), 0.0, start)]
+    while queue:
+        _, _, cost, node = heapq.heappop(queue)
+        if cost != dist[node]:
+            continue
+        if node == goal:
+            return {"path": _restore_path(parent, start, goal), "distance": cost}
+        for other, weight in adj[node].items():
+            candidate = _add(cost, weight)
+            if candidate < dist.get(other, math.inf):
+                dist[other], parent[other] = candidate, node
+                heapq.heappush(queue, (_add(candidate, h[other]), next(seq), candidate, other))
+    return {"path": None, "distance": None}
+
+
+def yen_shortest_paths(graph, start, goal, k, *, predicates=None, direction="out", weights=None):
+    """Yen's k shortest loopless paths in a simple nonnegative-cost projection.
+
+    Equal-cost paths use deterministic insertion order, not lexicographic ID order.
+    Returns at most k distinct vertex paths, empty when goal is unreachable.
+    """
+    _integer(k, "k", 1)
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    _require_node(adj, start)
+    _require_node(adj, goal)
+    initial = _dijkstra(adj, start)
+    if initial["distance"][goal] is None:
+        return []
+    first = tuple(_restore_path(initial["predecessor"], start, goal))
+    accepted = [(initial["distance"][goal], first)]
+    generated, candidates, seq = {first}, [], count()
+    while len(accepted) < k:
+        _, last = accepted[-1]
+        prefix_cost = 0.0
+        for i in range(len(last) - 1):
+            root, spur = last[:i+1], last[i]
+            excluded = set(root[:-1])
+            blocked = {path[i+1] for _, path in accepted
+                       if len(path) > i+1 and path[:i+1] == root}
+            projection = {
+                s: {t: w for t, w in adj[s].items()
+                    if t not in excluded and not (s == spur and t in blocked)}
+                for s in adj if s not in excluded
+            }
+            tail = _dijkstra(projection, spur)
+            if tail["distance"][goal] is not None:
+                path = root[:-1] + tuple(_restore_path(tail["predecessor"], spur, goal))
+                if path not in generated:
+                    generated.add(path)
+                    heapq.heappush(candidates, (_add(prefix_cost, tail["distance"][goal]),
+                                                next(seq), path))
+            prefix_cost = _add(prefix_cost, adj[spur][last[i+1]])
+        if not candidates:
+            break
+        cost, _, path = heapq.heappop(candidates)
+        accepted.append((cost, path))
+    return [{"path": list(path), "distance": cost} for cost, path in accepted]
+
+
+def _l2(values):
+    norm = math.hypot(*values.values())
+    return {n: v / norm if norm else 0.0 for n, v in values.items()}
+
+
+def _iteration_parameters(tolerance, max_iterations):
+    tolerance = _number(tolerance)
+    _integer(max_iterations, "max_iterations", 1)
+    if tolerance <= 0:
+        raise ValueError("tolerance must be positive")
+    return tolerance
+
+
+def hits(graph, *, predicates=None, tolerance=1e-10, max_iterations=200):
+    """Unweighted directed HITS; L2-normalized hubs and authorities.
+
+    Empty or edgeless graphs have zero scores. Reports convergence explicitly.
+    """
+    tolerance = _iteration_parameters(tolerance, max_iterations)
+    adj = _adjacency(graph, predicates, "out")
+    hubs = _l2(dict.fromkeys(adj, 1.0))
+    authority = hubs.copy()
+    for iteration in range(1, max_iterations + 1):
+        raw = dict.fromkeys(adj, 0.0)
+        for s, neighbors in adj.items():
+            for t in neighbors:
+                raw[t] += hubs[s]
+        a = _l2(raw)
+        h = _l2({s: math.fsum(a[t] for t in neighbors) for s, neighbors in adj.items()})
+        residual = max((abs(a[n] - authority[n]) + abs(h[n] - hubs[n]) for n in adj), default=0.0)
+        hubs, authority = h, a
+        if residual <= tolerance:
+            break
+    return {"hubs": hubs, "authorities": authority, "iterations": iteration,
+            "residual": residual, "converged": residual <= tolerance}
+
+
+def eigenvector_centrality(graph, *, predicates=None, direction="out",
+                           tolerance=1e-10, max_iterations=200):
+    """Incoming eigenvector centrality by shifted (A+I) power iteration.
+
+    direction specifies the projection; nonunique principal eigenspaces are
+    possible. Edgeless graphs return zero rather than assert a unique ranking.
+    Convergence is based on the iterate residual, not a spectral certificate.
+    """
+    tolerance = _iteration_parameters(tolerance, max_iterations)
+    adj = _adjacency(graph, predicates, direction)
+    if not any(adj.values()):
+        return {"scores": dict.fromkeys(adj, 0.0), "iterations": 0,
+                "residual": 0.0, "converged": True}
+    scores = _l2(dict.fromkeys(adj, 1.0))
+    for iteration in range(1, max_iterations + 1):
+        updated = scores.copy()
+        for s, neighbors in adj.items():
+            for t in neighbors:
+                updated[t] += scores[s]
+        updated = _l2(updated)
+        residual = math.fsum(abs(updated[n] - scores[n]) for n in adj)
+        scores = updated
+        if residual <= tolerance:
+            break
+    return {"scores": scores, "iterations": iteration, "residual": residual,
+            "converged": residual <= tolerance}
+
+
+def clique_count(graph, k, *, predicates=None):
+    """Exact count of size-k cliques in the simple undirected projection.
+
+    Includes per-node participation; exponential worst case, for small inputs.
+    Uses ordered candidate intersections and no recursion.
+    """
+    _integer(k, "k", 1)
+    adj = _simple(graph, predicates)
+    per_node = dict.fromkeys(adj, 0)
+    if k > len(adj):
+        return {"total": 0, "per_node": per_node}
+    total = 0
+    order = {node: i for i, node in enumerate(adj)}
+    stack = [((), tuple(adj))]
+    while stack:
+        chosen, candidates = stack.pop()
+        needed = k - len(chosen)
+        if needed == 0:
+            total += 1
+            for node in chosen:
+                per_node[node] += 1
+            continue
+        if len(candidates) < needed:
+            continue
+        for i, node in enumerate(candidates[:len(candidates)-needed+1]):
+            later = tuple(other for other in candidates[i+1:]
+                          if other in adj[node] and order[other] > order[node])
+            stack.append((chosen + (node,), later))
+    return {"total": total, "per_node": per_node}
+
+
+def katz_walk_score(graph, left, right, *, max_length, attenuation=0.1,
+                    predicates=None, direction="out"):
+    """Finite-length Katz link score: sum alpha**length times number of walks.
+
+    This is a truncated walk sum, not the infinite Katz series or probability.
+    Repeated vertices and cycles are permitted; the zero-length walk is excluded.
+    """
+    _integer(max_length, "max_length", 1)
+    attenuation = _number(attenuation)
+    if not 0 < attenuation < 1:
+        raise ValueError("attenuation must be between zero and one")
+    adj = _adjacency(graph, predicates, direction)
+    _require_node(adj, left)
+    _require_node(adj, right)
+    mass = {left: 1.0}
+    terms = []
+    for _ in range(max_length):
+        nxt = {}
+        for s, value in mass.items():
+            for t in adj[s]:
+                nxt[t] = _add(nxt.get(t, 0.0), attenuation * value)
+        terms.append(nxt.get(right, 0.0))
+        mass = nxt
+        if not mass:
+            break
+    return math.fsum(terms)
