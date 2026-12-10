@@ -21,8 +21,11 @@ __all__ = [
     "a_star",
     "all_pairs_shortest_paths",
     "article_rank",
+    "articulation_points",
     "bellman_ford",
     "betweenness_centrality",
+    "biconnected_components",
+    "bipartite_partition",
     "bridges",
     "celf",
     "clique_count",
@@ -41,17 +44,22 @@ __all__ = [
     "directed_steiner_tree",
     "distance_summary",
     "eigenvector_centrality",
+    "eulerian_trail",
     "filtered_node_similarity",
+    "floyd_warshall",
     "graph_isomorphism",
     "greedy_coloring",
     "harmonic_centrality",
     "hits",
+    "hopcroft_karp",
     "k_core",
     "k_spanning_tree",
     "katz_walk_score",
     "label_propagation",
     "link_scores",
     "louvain",
+    "maximal_cliques",
+    "maximum_clique",
     "maximum_flow",
     "maximum_k_cut",
     "minimum_cost_maximum_flow",
@@ -1189,37 +1197,84 @@ def article_rank(graph, *, predicates=None, direction="out", damping=0.85,
             "residual": residual, "converged": residual <= tolerance}
 
 
-def bridges(graph, *, predicates=None):
-    """All bridges of the simple undirected projection, using iterative low links.
-
-    Reciprocal/parallel relationships are collapsed; self-loops do not count.
-    A projected bridge is not necessarily a bridge of the original multigraph.
-    """
+def _low_links(graph, predicates, *, blocks=False):
+    """One iterative undirected low-link traversal shared by all cut queries."""
     adj = _simple(graph, predicates)
-    order = {n: i for i, n in enumerate(adj)}
-    discover, low, parent, result = {}, {}, {}, []
+    rank = {n: i for i, n in enumerate(adj)}
+    discover, low, parent = {}, {}, {}
+    children = Counter()
+    points, cuts, components, edges = set(), [], [], []
     for start in adj:
         if start in discover:
             continue
         discover[start] = low[start] = len(discover)
+        if blocks and not adj[start]:
+            components.append([start])
         stack = [(start, iter(adj[start]))]
         while stack:
             node, neighbors = stack[-1]
             other = next(neighbors, None)
             if other is None:
                 stack.pop()
-                if node in parent:
-                    p = parent[node]
-                    low[p] = min(low[p], low[node])
-                    if low[node] > discover[p]:
-                        result.append(tuple(sorted((p, node), key=order.__getitem__)))
+                if node not in parent:
+                    if children[node] > 1:
+                        points.add(node)
+                    continue
+                p = parent[node]
+                low[p] = min(low[p], low[node])
+                if low[node] > discover[p]:
+                    cuts.append(tuple(sorted((p, node), key=rank.__getitem__)))
+                if low[node] >= discover[p]:
+                    if p in parent:
+                        points.add(p)
+                    if blocks:
+                        vertices = set()
+                        while edges:
+                            edge = edges.pop()
+                            vertices.update(edge)
+                            if edge == (p, node):
+                                break
+                        components.append(sorted(vertices, key=rank.__getitem__))
             elif other not in discover:
                 parent[other] = node
+                children[node] += 1
                 discover[other] = low[other] = len(discover)
+                if blocks:
+                    edges.append((node, other))
                 stack.append((other, iter(adj[other])))
-            elif parent.get(node) != other:
+            elif parent.get(node) != other and discover[other] < discover[node]:
                 low[node] = min(low[node], discover[other])
-    return sorted(result, key=lambda e: (order[e[0]], order[e[1]]))
+                if blocks:
+                    edges.append((node, other))
+    return {
+        "bridges": sorted(cuts, key=lambda e: (rank[e[0]], rank[e[1]])),
+        "articulation_points": [n for n in adj if n in points],
+        "biconnected_components": sorted(components, key=lambda group: [rank[n] for n in group]),
+    }
+
+
+def bridges(graph, *, predicates=None):
+    """All bridges of the simple undirected projection, using iterative low links.
+
+    Reciprocal/parallel relationships are collapsed; self-loops do not count.
+    A projected bridge is not necessarily a bridge of the original multigraph.
+    """
+    return _low_links(graph, predicates)["bridges"]
+
+
+def articulation_points(graph, *, predicates=None):
+    """Vertices whose removal increases the number of undirected components."""
+    return _low_links(graph, predicates)["articulation_points"]
+
+
+def biconnected_components(graph, *, predicates=None):
+    """Undirected vertex blocks: articulation vertices may occur in several.
+
+    Each bridge forms a two-vertex block; isolated vertices form singleton
+    blocks. Parallel edges and loops follow the same simple projection as
+    bridges and articulation_points. No recursive DFS stack is required.
+    """
+    return _low_links(graph, predicates, blocks=True)["biconnected_components"]
 
 
 def speaker_listener_label_propagation(graph, *, predicates=None, iterations=30,
@@ -1727,3 +1782,267 @@ def tree_partitions(graph, *, predicates=None, root=None):
             partitions.add(min((left, right), key=lambda v: (len(v), v)))
     return {"rooted": rooted, "leaves": sorted(leaves),
             "partitions": [list(v) for v in sorted(partitions, key=lambda v: (len(v), v))]}
+
+
+def _bipartition(adj):
+    colors = {}
+    for start in adj:
+        if start in colors:
+            continue
+        colors[start] = 0
+        queue = deque([start])
+        while queue:
+            node = queue.popleft()
+            for other in adj[node]:
+                if other in colors:
+                    if colors[other] == colors[node]:
+                        return None
+                else:
+                    colors[other] = 1 - colors[node]
+                    queue.append(other)
+    return colors
+
+
+def bipartite_partition(graph, *, predicates=None):
+    """Two-color the undirected projection, including isolated vertices.
+
+    A selected self-loop or odd cycle makes the graph non-bipartite.
+    For disconnected components choose the first inserted vertex as color 0.
+    Return None when no partition exists; otherwise return both vertex sets.
+    """
+    adj = _adjacency(graph, predicates, "both")
+    colors = _bipartition(adj)
+    if colors is None:
+        return None
+    return {"left": [n for n in adj if colors[n] == 0],
+            "right": [n for n in adj if colors[n] == 1]}
+
+
+def hopcroft_karp(graph, *, predicates=None, left=None):
+    """Exact maximum-cardinality bipartite matching and minimum vertex cover.
+
+    Parallel relationships collapse to one candidate pair. If left is
+    supplied, its complement is the right side; reject any same-side edge.
+    Otherwise choose a deterministic bipartition. BFS layers shortest
+    alternating paths, and iterative DFS augments along those layers.
+    The cover is derived by Konig's theorem. This is not weighted assignment.
+    """
+    adj = _adjacency(graph, predicates, "both")
+    if left is None:
+        colors = _bipartition(adj)
+        if colors is None:
+            raise ValueError("graph is not bipartite")
+        chosen = {n for n in adj if colors[n] == 0}
+    else:
+        if isinstance(left, (str, bytes)):
+            raise ValueError("left must be a collection of nodes")
+        chosen = set(left)
+        if not chosen <= adj.keys():
+            raise ValueError("unknown partition node")
+        if any((u in chosen) == (v in chosen) for u in adj for v in adj[u]):
+            raise ValueError("edge within a bipartition side")
+    left_nodes = [n for n in adj if n in chosen]
+    right_nodes = [n for n in adj if n not in chosen]
+    lm = dict.fromkeys(left_nodes)
+    rm = dict.fromkeys(right_nodes)
+    while True:
+        dist = {u: 0 for u in left_nodes if lm[u] is None}
+        queue = deque(dist)
+        shortest = math.inf
+        while queue:
+            u = queue.popleft()
+            if dist[u] >= shortest:
+                continue
+            for v in adj[u]:
+                mate = rm[v]
+                if mate is None:
+                    shortest = min(shortest, dist[u] + 1)
+                elif mate not in dist:
+                    dist[mate] = dist[u] + 1
+                    queue.append(mate)
+        if shortest == math.inf:
+            break
+
+        def augment(root):
+            stack = [(root, iter(adj[root]))]
+            path = []
+            while stack:
+                u, neighbors = stack[-1]
+                v = next(neighbors, None)
+                if v is None:
+                    dist[u] = math.inf
+                    stack.pop()
+                    if path:
+                        path.pop()
+                    continue
+                mate = rm[v]
+                if mate is None and dist[u] + 1 == shortest:
+                    for (a, _), b in zip(stack, path + [v]):
+                        lm[a], rm[b] = b, a
+                    return True
+                if (mate is not None and dist.get(mate, math.inf) == dist[u] + 1
+                        and dist.get(mate, math.inf) < shortest):
+                    path.append(v)
+                    stack.append((mate, iter(adj[mate])))
+            return False
+
+        for root in left_nodes:
+            if lm[root] is None and dist.get(root) == 0:
+                augment(root)
+
+    reachable_left = {u for u in left_nodes if lm[u] is None}
+    reachable_right = set()
+    queue = deque(u for u in left_nodes if u in reachable_left)
+    while queue:
+        u = queue.popleft()
+        for v in adj[u]:
+            if lm[u] == v or v in reachable_right:
+                continue
+            reachable_right.add(v)
+            mate = rm[v]
+            if mate is not None and mate not in reachable_left:
+                reachable_left.add(mate)
+                queue.append(mate)
+    pairs = [(u, lm[u]) for u in left_nodes if lm[u] is not None]
+    return {
+        "pairs": pairs,
+        "cardinality": len(pairs),
+        "unmatched_left": [u for u in left_nodes if lm[u] is None],
+        "unmatched_right": [v for v in right_nodes if rm[v] is None],
+        "minimum_vertex_cover": [n for n in adj if
+                                 (n in chosen and n not in reachable_left) or n in reachable_right],
+    }
+
+
+def eulerian_trail(graph, *, predicates=None, directed=True, start=None):
+    """Hierholzer trail using every selected relation triple exactly once.
+
+    Directed mode respects edge direction. Undirected mode keeps reciprocal
+    and distinct parallel triples as separate edge occurrences, including
+    loops. Original triples are returned in traversal order; the node walk
+    identifies the orientation used. Disconnected edge sets or unsuitable
+    degree/start conditions return None. Isolated vertices do not invalidate
+    a trail; an edgeless graph returns a zero-length circuit.
+    """
+    if not isinstance(directed, bool):
+        raise ValueError("directed must be bool")
+    edges = _edges(graph, predicates)
+    adj = {n: [] for n in graph.nodes}
+    if start is not None:
+        _require_node(adj, start)
+    if not edges:
+        node = start if start is not None else next(iter(adj), None)
+        return {"nodes": [node] if node is not None else [], "edges": [], "circuit": True}
+    in_degree = Counter()
+    for i, (u, _, v) in enumerate(edges):
+        adj[u].append((v, i))
+        if directed:
+            in_degree[v] += 1
+        else:
+            adj[v].append((u, i))
+    if directed:
+        imbalance = {u: len(adj[u]) - in_degree[u] for u in adj}
+        positive = [u for u in adj if imbalance[u] == 1]
+        negative = [u for u in adj if imbalance[u] == -1]
+        if (any(abs(d) > 1 for d in imbalance.values())
+                or len(positive) != len(negative) or len(positive) > 1):
+            return None
+        required = positive
+    else:
+        odd = [u for u in adj if len(adj[u]) % 2]
+        if len(odd) not in (0, 2):
+            return None
+        required = odd
+    if start is None:
+        start = required[0] if required else next(n for n in adj if adj[n])
+    if not adj[start] or (required and start not in required):
+        return None
+    remaining = {u: iter(values) for u, values in adj.items()}
+    used, stack = set(), [(start, None)]
+    walk, traversal = [], []
+    while stack:
+        u, index = stack[-1]
+        step = next(remaining[u], None)
+        while step is not None and step[1] in used:
+            step = next(remaining[u], None)
+        if step is None:
+            stack.pop()
+            walk.append(u)
+            if index is not None:
+                traversal.append(index)
+        else:
+            v, index = step
+            used.add(index)
+            stack.append((v, index))
+    if len(used) != len(edges):
+        return None
+    walk.reverse()
+    return {"nodes": walk, "edges": [edges[i] for i in reversed(traversal)],
+            "circuit": walk[0] == walk[-1]}
+
+
+def floyd_warshall(graph, *, predicates=None, direction="out", weights=None):
+    """Exact all-pairs shortest paths, including finite negative weights.
+
+    Minimum-cost projection; reject a negative cycle anywhere. Unreachable
+    distances are None. Cubic time and quadratic storage, for small graphs.
+    """
+    adj = _adjacency(graph, predicates, direction, weights)
+    nodes = list(adj)
+    dist = {u: {v: (0.0 if u == v else math.inf) for v in nodes} for u in nodes}
+    for u in nodes:
+        for v, cost in adj[u].items():
+            dist[u][v] = min(dist[u][v], cost)
+    for k in nodes:
+        for u in nodes:
+            if dist[u][k] == math.inf:
+                continue
+            for v in nodes:
+                if dist[k][v] == math.inf:
+                    continue
+                dist[u][v] = min(dist[u][v], _add(dist[u][k], dist[k][v]))
+        if any(dist[u][u] < 0 for u in nodes):
+            raise ValueError("negative cycle")
+    return {u: {v: (None if dist[u][v] == math.inf else dist[u][v]) for v in nodes}
+            for u in nodes}
+
+
+def maximal_cliques(graph, *, predicates=None, max_states=100000):
+    """Enumerate maximal undirected cliques by pivoted Bron-Kerbosch.
+
+    Singleton isolates are maximal; empty graph returns []. Deterministic
+    iterative search. Exhausting the explicit state budget raises rather
+    than returning partial results. Exponential output is possible.
+    """
+    _integer(max_states, "max_states", 1)
+    adj = _simple(graph, predicates)
+    if not adj:
+        return []
+    rank = {n: i for i, n in enumerate(adj)}
+    neighbors = {n: set(adj[n]) for n in adj}
+    stack = [(frozenset(), set(adj), set())]
+    results = []
+    states = 1
+    while stack:
+        chosen, possible, excluded = stack.pop()
+        if not possible and not excluded:
+            results.append(sorted(chosen, key=rank.__getitem__))
+            continue
+        pivot = max(possible | excluded,
+                    key=lambda n: (len(possible & neighbors[n]), -rank[n]))
+        children = sorted(possible - neighbors[pivot], key=rank.__getitem__)
+        for node in children:
+            states += 1
+            if states > max_states:
+                raise ValueError("clique search state budget exhausted")
+            stack.append((chosen | {node}, possible & neighbors[node],
+                          excluded & neighbors[node]))
+            possible.remove(node)
+            excluded.add(node)
+    return sorted(results, key=lambda group: [rank[n] for n in group])
+
+
+def maximum_clique(graph, *, predicates=None, max_states=100000):
+    """A largest clique, with deterministic ties, using maximal_cliques."""
+    cliques = maximal_cliques(graph, predicates=predicates, max_states=max_states)
+    return max(cliques, key=len, default=[])
