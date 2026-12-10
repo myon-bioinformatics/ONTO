@@ -5,7 +5,7 @@ import unittest
 from itertools import combinations, product
 
 from ontolib import graph_algorithms as ga
-from ontolib.typed_graph import Graph
+from ontolib.graph import Graph
 
 
 def graph(nodes, edges):

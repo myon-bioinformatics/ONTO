@@ -6,7 +6,7 @@ import unittest
 from itertools import combinations
 
 from ontolib import graph_algorithms as ga
-from ontolib.typed_graph import CycleError, Graph, GraphError
+from ontolib.graph import CycleError, Graph, GraphError
 
 
 def graph(nodes, edges):

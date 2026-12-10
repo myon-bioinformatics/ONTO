@@ -29,7 +29,9 @@ class Launcher(unittest.TestCase):
         import tomllib
         root = Path(__file__).resolve().parents[1]
         self.assertFalse((root / "ontolib/onto_cli.py").exists())
-        for name in ("ontology", "knowledgegraph", "typed_graph"):
+        self.assertFalse((root / "ontolib/typed_graph.py").exists())
+        self.assertFalse((root / "typed_graph.py").exists())
+        for name in ("ontology", "knowledgegraph", "graph", "graph_algorithms"):
             self.assertFalse((root / f"{name}.py").exists())
             self.assertTrue((root / "ontolib" / f"{name}.py").is_file())
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
@@ -62,7 +64,7 @@ class Launcher(unittest.TestCase):
             root = Path(folder)
             (root / "ontolib").mkdir()
             for name in ("onto.py", "ontolib/__init__.py", "ontolib/knowledgegraph.py",
-                         "ontolib/ontology.py", "ontolib/typed_graph.py", "ontolib/shacl.py"):
+                         "ontolib/ontology.py", "ontolib/graph.py", "ontolib/graph_algorithms.py", "ontolib/shacl.py"):
                 (root / name).write_bytes((source / name).read_bytes())
             result = run_cli(root / "onto.py", "order", "-", cwd=root,
                              python_options=("-E", "-s", "-S"), stdin=json.dumps(graph), timeout=10)
@@ -72,9 +74,10 @@ class Launcher(unittest.TestCase):
             script = (
                 "import json, sys\n"
                 "sys.path.insert(0, '.')\n"
-                "from ontolib import knowledgegraph, ontology, typed_graph, shacl\n"
+                "from ontolib import knowledgegraph, ontology, graph_algorithms, shacl\n"
+                "from ontolib.graph import Graph\n"
                 "graph = json.load(sys.stdin)\n"
-                "typed = typed_graph.Graph()\n"
+                "typed = Graph()\n"
                 "for node in graph['nodes']:\n"
                 "    typed.add(node['id'], node['type'])\n"
                 "for edge in graph['edges']:\n"
@@ -82,14 +85,15 @@ class Launcher(unittest.TestCase):
                 "typed.validate()\n"
                 "print(json.dumps({'order': knowledgegraph.topological_order(graph['edges']),\n"
                 "    'violations': ontology.violations(graph, {'next': (('Step',), 'Step')}),\n"
-                "    'reachable': typed.traverse('before')}))\n"
+                "    'reachable': typed.traverse('before'),\n"
+                "    'distance': graph_algorithms.dijkstra(typed, 'before')['distance']['after']}))\n"
             )
             result = cli_args.run_command(
                 cli_args.Command((sys.executable, "-I", "-S", "-c", script)),
                 cwd=root, stdin=json.dumps(graph), timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout),
-                             {"order": order, "violations": [], "reachable": ["after"]})
+                             {"order": order, "violations": [], "reachable": ["after"], "distance": 1.0})
 
     def test_query_engine_uses_only_the_canonical_package(self):
         with TemporaryDirectory() as folder:
