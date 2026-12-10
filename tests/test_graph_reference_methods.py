@@ -438,5 +438,142 @@ class ExtraTraversalTests(unittest.TestCase):
             ga.maximal_cliques(graph("abc", [("a", "b"), ("b", "c")]), max_states=1)
 
 
+class WeightedAndHamiltonianTests(unittest.TestCase):
+    def test_weighted_matching_cardinality_then_cost(self):
+        from itertools import combinations as subsets
+        rng = random.Random(29)
+        pairs = [(a, b) for a in "abc" for b in "xyz"]
+        for case in range(25):
+            edges = [e for e in pairs if rng.random() < .65]
+            g = graph("abcxyzq", edges)
+            costs = {e: rng.randrange(-5, 8) for e in g.edges}
+            result = ga.weighted_bipartite_matching(g, costs=costs, left=list("abc"))
+            feasible = [(0, 0)]
+            for k in range(1, 4):
+                for chosen in subsets(g.edges, k):
+                    if len({s for s, _, _ in chosen}) == k and len({t for _, _, t in chosen}) == k:
+                        feasible.append((k, sum(costs[e] for e in chosen)))
+            optimum = min(feasible, key=lambda x: (-x[0], x[1]))
+            with self.subTest(case=case):
+                self.assertEqual((result["cardinality"], result["cost"]), optimum)
+                self.assertEqual(result["cardinality"], ga.hopcroft_karp(g, left=list("abc"))["cardinality"])
+                self.assertEqual(sum(costs[e] for e in result["edges"]), result["cost"])
+                self.assertIn("q", result["unmatched_right"])
+        g = graph("ab", [("a", "b")])
+        g.link("b", "other", "a")
+        costs = dict(zip(g.edges, [4, -2]))
+        result = ga.weighted_bipartite_matching(g, costs=costs, left=["a"])
+        self.assertEqual(result["pairs"], [("a", "b")])
+        self.assertEqual(result["edges"], [g.edges[1]])
+        self.assertEqual(result["cost"], -2)
+        with self.assertRaises(ValueError):
+            ga.weighted_bipartite_matching(g, costs={})
+        with self.assertRaises(ValueError):
+            ga.weighted_bipartite_matching(g, costs={e: True for e in g.edges})
+        with self.assertRaises(ValueError):
+            ga.weighted_bipartite_matching(g, costs=costs, left=["a", "b"])
+
+    def test_held_karp_against_permutations(self):
+        from itertools import permutations
+        rng = random.Random(34)
+        nodes = list("abcde")
+        for case in range(30):
+            edges = [(a, b) for a in nodes for b in nodes if a != b and rng.random() < .6]
+            g = graph(nodes, edges)
+            weights = {e: rng.randrange(0, 10) for e in g.edges}
+            by_pair = {(a, b): weights[a, "r", b] for a, b in edges}
+            candidates = []
+            for tail in permutations(nodes[1:]):
+                path = ["a", *tail, "a"]
+                arcs = list(zip(path, path[1:]))
+                if all(e in by_pair for e in arcs):
+                    candidates.append(sum(by_pair[e] for e in arcs))
+            with self.subTest(case=case):
+                result = ga.traveling_salesman(g, start="a", direction="out", weights=weights)
+                hamilton = ga.hamiltonian_path(g, start="a", cycle=True)
+                if not candidates:
+                    self.assertIsNone(result)
+                    self.assertIsNone(hamilton)
+                else:
+                    self.assertEqual(result["distance"], min(candidates))
+                    path = result["path"]
+                    self.assertEqual(path[0], path[-1])
+                    self.assertCountEqual(path[:-1], nodes)
+                    self.assertEqual(sum(by_pair[e] for e in zip(path, path[1:])), min(candidates))
+                    self.assertCountEqual(hamilton[:-1], nodes)
+        chain = graph("abc", [("a", "b"), ("b", "c")])
+        self.assertEqual(ga.hamiltonian_path(chain, end="c"), list("abc"))
+        self.assertIsNone(ga.hamiltonian_path(chain, end="a"))
+        self.assertIsNone(ga.hamiltonian_path(chain, cycle=True))
+        self.assertIsNone(ga.hamiltonian_path(graph("ab", [("a", "b")]), cycle=True, direction="both"))
+        self.assertEqual(ga.hamiltonian_path(graph("a", [])), ["a"])
+        self.assertEqual(ga.traveling_salesman(graph("a", [])), {"path": ["a", "a"], "distance": 0})
+        self.assertIsNone(ga.traveling_salesman(graph("", [])))
+        self.assertEqual(ga.traveling_salesman(graph("ab", [("a", "b")]))["distance"], 2)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.traveling_salesman(chain, max_states=1)
+
+    def test_all_simple_paths_against_permutations(self):
+        from itertools import permutations
+        g = graph("abcd", [("a", "b"), ("a", "c"), ("b", "c"),
+                           ("c", "b"), ("b", "d"), ("c", "d"), ("b", "a")])
+        g.link("a", "other", "b")
+        actual = ga.all_simple_paths(g, "a", "d")
+        arcs = {(a, b) for a, _, b in g.edges}
+        expected = []
+        for k in range(3):
+            for middle in permutations("bc", k):
+                path = ["a", *middle, "d"]
+                if all(e in arcs for e in zip(path, path[1:])):
+                    expected.append(path)
+        self.assertCountEqual(actual, expected)
+        self.assertEqual(ga.all_simple_paths(g, "a", "d", cutoff=2),
+                         [["a", "b", "d"], ["a", "c", "d"]])
+        self.assertEqual(ga.all_simple_paths(g, "a", "a", cutoff=0), [["a"]])
+        self.assertEqual(ga.all_simple_paths(g, "d", "a"), [])
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.all_simple_paths(g, "a", "d", max_states=1)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.all_simple_paths(g, "a", "d", max_paths=1)
+
+
+class MatrixAndKatzTests(unittest.TestCase):
+    def test_graph_matrices_invariants(self):
+        g = graph("abcd", [("a", "b"), ("b", "c"), ("a", "a")])
+        g.link("b", "other", "a")
+        weights = dict(zip(g.edges, [2, 3, 100, 5]))
+        m = ga.graph_matrices(g, weights=weights)
+        self.assertEqual(m["node_ids"], list("abcd"))
+        self.assertEqual(m["adjacency"], [[0, 2, 0, 0], [2, 0, 3, 0],
+                                          [0, 3, 0, 0], [0, 0, 0, 0]])
+        self.assertEqual(m["degree"], [[2, 0, 0, 0], [0, 5, 0, 0],
+                                       [0, 0, 3, 0], [0, 0, 0, 0]])
+        for i, row in enumerate(m["laplacian"]):
+            self.assertAlmostEqual(sum(row), 0)
+            for j, value in enumerate(row):
+                self.assertEqual(value, m["degree"][i][j] - m["adjacency"][i][j])
+                self.assertEqual(value, m["laplacian"][j][i])
+        norm = m["normalized_laplacian"]
+        self.assertEqual(norm[3], [0, 0, 0, 0])
+        self.assertAlmostEqual(norm[0][1], -2 / math.sqrt(10))
+        self.assertAlmostEqual(norm[1][1], 1)
+        self.assertEqual(ga.graph_matrices(graph("", []))["laplacian"], [])
+
+    def test_katz_infinite_tail_and_finite_reuse(self):
+        g = graph("ab", [("a", "b"), ("b", "a")])
+        result = ga.katz_score(g, "a", "b", attenuation=.5, tolerance=1e-9)
+        self.assertTrue(result["converged"])
+        expected = .5 / (1 - .25)
+        self.assertLessEqual(abs(expected-result["score"]), result["tail_bound"]+1e-15)
+        self.assertAlmostEqual(result["score"], ga.katz_walk_score(
+            g, "a", "b", attenuation=.5, max_length=result["iterations"]))
+        incomplete = ga.katz_score(g, "a", "b", attenuation=.5, max_iterations=1)
+        self.assertFalse(incomplete["converged"])
+        self.assertEqual(incomplete["score"], .5)
+        g.link("a", "r", "a")
+        with self.assertRaisesRegex(ValueError, "contraction"):
+            ga.katz_score(g, "a", "b", attenuation=.5)
+
+
 if __name__ == "__main__":
     unittest.main()

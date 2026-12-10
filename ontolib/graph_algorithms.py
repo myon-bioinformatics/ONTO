@@ -20,6 +20,7 @@ from onto import Graph, dependency_order
 __all__ = [
     "a_star",
     "all_pairs_shortest_paths",
+    "all_simple_paths",
     "article_rank",
     "articulation_points",
     "bellman_ford",
@@ -48,12 +49,15 @@ __all__ = [
     "filtered_node_similarity",
     "floyd_warshall",
     "graph_isomorphism",
+    "graph_matrices",
     "greedy_coloring",
+    "hamiltonian_path",
     "harmonic_centrality",
     "hits",
     "hopcroft_karp",
     "k_core",
     "k_spanning_tree",
+    "katz_score",
     "katz_walk_score",
     "label_propagation",
     "link_scores",
@@ -76,9 +80,11 @@ __all__ = [
     "subgraph_isomorphism",
     "transitive_closure",
     "transitive_reduction",
+    "traveling_salesman",
     "tree_partitions",
     "triangle_count",
     "weakly_connected_components",
+    "weighted_bipartite_matching",
     "yen_shortest_paths",
 ]
 
@@ -845,6 +851,14 @@ def clique_count(graph, k, *, predicates=None):
     return {"total": total, "per_node": per_node}
 
 
+def _katz_step(adj, mass, attenuation):
+    result = {}
+    for s, value in mass.items():
+        for t in adj[s]:
+            result[t] = _add(result.get(t, 0.0), attenuation * value)
+    return result
+
+
 def katz_walk_score(graph, left, right, *, max_length, attenuation=0.1,
                     predicates=None, direction="out"):
     """Finite-length Katz link score: sum alpha**length times number of walks.
@@ -862,12 +876,8 @@ def katz_walk_score(graph, left, right, *, max_length, attenuation=0.1,
     mass = {left: 1.0}
     terms = []
     for _ in range(max_length):
-        nxt = {}
-        for s, value in mass.items():
-            for t in adj[s]:
-                nxt[t] = _add(nxt.get(t, 0.0), attenuation * value)
-        terms.append(nxt.get(right, 0.0))
-        mass = nxt
+        mass = _katz_step(adj, mass, attenuation)
+        terms.append(mass.get(right, 0.0))
         if not mass:
             break
     return math.fsum(terms)
@@ -1818,16 +1828,8 @@ def bipartite_partition(graph, *, predicates=None):
             "right": [n for n in adj if colors[n] == 1]}
 
 
-def hopcroft_karp(graph, *, predicates=None, left=None):
-    """Exact maximum-cardinality bipartite matching and minimum vertex cover.
-
-    Parallel relationships collapse to one candidate pair. If left is
-    supplied, its complement is the right side; reject any same-side edge.
-    Otherwise choose a deterministic bipartition. BFS layers shortest
-    alternating paths, and iterative DFS augments along those layers.
-    The cover is derived by Konig's theorem. This is not weighted assignment.
-    """
-    adj = _adjacency(graph, predicates, "both")
+def _matching_sides(adj, left):
+    """Shared bipartite matching input validation and deterministic sides."""
     if left is None:
         colors = _bipartition(adj)
         if colors is None:
@@ -1843,6 +1845,20 @@ def hopcroft_karp(graph, *, predicates=None, left=None):
             raise ValueError("edge within a bipartition side")
     left_nodes = [n for n in adj if n in chosen]
     right_nodes = [n for n in adj if n not in chosen]
+    return left_nodes, right_nodes
+
+
+def hopcroft_karp(graph, *, predicates=None, left=None):
+    """Exact maximum-cardinality bipartite matching and minimum vertex cover.
+
+    Parallel relationships collapse to one candidate pair. If left is
+    supplied, its complement is the right side; reject any same-side edge.
+    Otherwise choose a deterministic bipartition. BFS layers shortest
+    alternating paths, and iterative DFS augments along those layers.
+    The cover is derived by Konig's theorem. This is not weighted assignment.
+    """
+    adj = _adjacency(graph, predicates, "both")
+    left_nodes, right_nodes = _matching_sides(adj, left)
     lm = dict.fromkeys(left_nodes)
     rm = dict.fromkeys(right_nodes)
     while True:
@@ -1910,7 +1926,7 @@ def hopcroft_karp(graph, *, predicates=None, left=None):
         "unmatched_left": [u for u in left_nodes if lm[u] is None],
         "unmatched_right": [v for v in right_nodes if rm[v] is None],
         "minimum_vertex_cover": [n for n in adj if
-                                 (n in chosen and n not in reachable_left) or n in reachable_right],
+                                 (n in lm and n not in reachable_left) or n in reachable_right],
     }
 
 
@@ -2046,3 +2062,278 @@ def maximum_clique(graph, *, predicates=None, max_states=100000):
     """A largest clique, with deterministic ties, using maximal_cliques."""
     cliques = maximal_cliques(graph, predicates=predicates, max_states=max_states)
     return max(cliques, key=len, default=[])
+
+
+def weighted_bipartite_matching(graph, *, costs, predicates=None, left=None):
+    """Maximum-cardinality bipartite matching, then minimum total integer cost.
+
+    Preserve original edge triples in the result; parallel/reciprocal edges
+    compete on cost, with insertion-order ties. Signed integer costs are
+    shifted by a constant per match before reusing minimum_cost_maximum_flow,
+    which accepts nonnegative costs. Since cardinality is optimized first,
+    this does not alter the minimizer. This is not the Hungarian algorithm.
+    """
+    selected = _edges(graph, predicates)
+    adj = {node: {} for node in graph.nodes}
+    for u, _, v in selected:
+        adj[u][v] = adj[v][u] = 1
+    left_nodes, right_nodes = _matching_sides(adj, left)
+    left_set = set(left_nodes)
+    best = {}
+    for edge in selected:
+        if edge not in costs:
+            raise ValueError("missing matching edge cost")
+        value = costs[edge]
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("matching costs must be integers")
+        u, _, v = edge
+        pair = (u, v) if u in left_set else (v, u)
+        if pair not in best or value < best[pair][0]:
+            best[pair] = (value, edge)
+    shift = -min(0, min((cost for cost, _ in best.values()), default=0))
+    network = Graph()
+    source, sink = "source", "sink"
+    network.add(source, "Flow")
+    network.add(sink, "Flow")
+    ids = {n: str(i) for i, n in enumerate(adj)}
+    for token in ids.values():
+        network.add(token, "Vertex")
+    capacities, flow_costs = {}, {}
+
+    def arc(s, t, cost):
+        edge = (s, "arc", t)
+        network.link(*edge)
+        capacities[edge] = 1
+        flow_costs[edge] = cost
+
+    for u in left_nodes:
+        arc(source, ids[u], 0)
+    for v in right_nodes:
+        arc(ids[v], sink, 0)
+    for (u, v), (cost, _) in best.items():
+        arc(ids[u], ids[v], cost + shift)
+    result = minimum_cost_maximum_flow(network, source, sink,
+                                      capacities=capacities, costs=flow_costs)
+    used = {(row["source"], row["target"]) for row in result["flows"] if row["flow"]}
+    pairs = [(u, v) for u in left_nodes for v in adj[u] if (ids[u], ids[v]) in used]
+    matched_left = {u for u, _ in pairs}
+    matched_right = {v for _, v in pairs}
+    return {
+        "pairs": pairs,
+        "edges": [best[pair][1] for pair in pairs],
+        "cardinality": result["value"],
+        "cost": result["cost"] - shift * result["value"],
+        "unmatched_left": [u for u in left_nodes if u not in matched_left],
+        "unmatched_right": [v for v in right_nodes if v not in matched_right],
+    }
+
+
+def all_simple_paths(graph, source, target, *, predicates=None, direction="out",
+                     cutoff=None, max_states=100000, max_paths=10000):
+    """Enumerate vertex-simple paths in deterministic projection order.
+
+    cutoff counts edges; the zero-edge path from a vertex to itself is valid.
+    Parallel relations collapse, not duplicate paths. Explicit state/result
+    limits raise on exhaustion rather than report a partial enumeration.
+    """
+    _integer(max_states, "max_states", 1)
+    _integer(max_paths, "max_paths", 1)
+    adj = _adjacency(graph, predicates, direction)
+    _require_node(adj, source)
+    _require_node(adj, target)
+    if cutoff is None:
+        cutoff = len(adj) - 1
+    _integer(cutoff, "cutoff", 0)
+    result = []
+    states = 1
+    path, visited = [source], {source}
+    stack = [iter(adj[source])]
+    if source == target:
+        return [path]
+    while stack:
+        other = next(stack[-1], None) if len(path) - 1 < cutoff else None
+        if other is None:
+            stack.pop()
+            visited.remove(path.pop())
+            continue
+        if other in visited:
+            continue
+        states += 1
+        if states > max_states:
+            raise ValueError("simple path state budget exhausted")
+        if other == target:
+            if len(result) >= max_paths:
+                raise ValueError("simple path result budget exhausted")
+            result.append(path + [other])
+            continue
+        visited.add(other)
+        path.append(other)
+        stack.append(iter(adj[other]))
+    return result
+
+
+def _hamiltonian_dp(adj, *, start, end, cycle, max_states):
+    """Held-Karp subset dynamic program; shared path and tour optimizer."""
+    _integer(max_states, "max_states", 1)
+    nodes = list(adj)
+    n = len(nodes)
+    if start is not None:
+        _require_node(adj, start)
+    if end is not None:
+        _require_node(adj, end)
+    if not nodes:
+        return None
+    # Fixed anchor for a cycle is lossless; a free path may start anywhere.
+    if cycle and start is None:
+        start = nodes[0]
+    index = {node: i for i, node in enumerate(nodes)}
+    seeds = nodes if start is None else [start]
+    if len(seeds) > max_states:
+        raise ValueError("Hamiltonian state budget exhausted")
+    distance = {(1 << index[node], node): 0.0 for node in seeds}
+    parent = dict.fromkeys(distance)
+    layer = list(distance)
+    for _ in range(1, n):
+        next_layer = []
+        for state in layer:
+            mask, u = state
+            for v, weight in adj[u].items():
+                bit = 1 << index[v]
+                if mask & bit:
+                    continue
+                key = mask | bit, v
+                candidate = _add(distance[state], weight)
+                if key not in distance:
+                    if len(distance) >= max_states:
+                        raise ValueError("Hamiltonian state budget exhausted")
+                    next_layer.append(key)
+                elif candidate >= distance[key]:
+                    continue
+                distance[key], parent[key] = candidate, state
+        if not next_layer:
+            return None
+        layer = next_layer
+    best, best_cost = None, math.inf
+    for state in layer:
+        _, u = state
+        if end is not None and u != end:
+            continue
+        cost = distance[state]
+        if cycle:
+            if start not in adj[u]:
+                continue
+            cost = _add(cost, adj[u][start])
+        if cost < best_cost:
+            best, best_cost = state, cost
+    if best is None:
+        return None
+    path = []
+    while best is not None:
+        path.append(best[1])
+        best = parent[best]
+    path.reverse()
+    if cycle:
+        path.append(start)
+    return {"path": path, "distance": best_cost}
+
+
+def hamiltonian_path(graph, *, start=None, end=None, cycle=False, predicates=None,
+                     direction="out", max_states=100000):
+    """Exact Hamiltonian path or cycle through all selected graph vertices.
+
+    Return vertex IDs, or None if no path exists. Directed cycles require
+    at least two vertices; undirected simple cycles require at least three.
+    A singleton path is valid. Cycle mode fixes its closing vertex to start.
+    State-budget exhaustion is an error, not evidence of infeasibility.
+    """
+    if not isinstance(cycle, bool) or (cycle and end is not None):
+        raise ValueError("invalid Hamiltonian cycle/end combination")
+    _integer(max_states, "max_states", 1)
+    adj = _adjacency(graph, predicates, direction)
+    if start is not None:
+        _require_node(adj, start)
+    if end is not None:
+        _require_node(adj, end)
+    if cycle and len(adj) < (3 if direction == "both" else 2):
+        return None
+    result = _hamiltonian_dp(adj, start=start, end=end, cycle=cycle,
+                             max_states=max_states)
+    return result["path"] if result is not None else None
+
+
+def traveling_salesman(graph, *, start=None, predicates=None, direction="both",
+                       weights=None, max_states=100000):
+    """Exact minimum-cost closed Hamiltonian tour using Held-Karp.
+
+    Uses actual projected edges, not metric closure, and never revisits an
+    intermediate vertex. Missing tours return None. A singleton is a
+    zero-cost tour; a two-vertex tour uses the return edge (twice the same
+    projected edge in undirected mode). Nonnegative finite edge costs.
+    Exponential state budget is enforced before inserting each new state.
+    """
+    _integer(max_states, "max_states", 1)
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    if start is not None:
+        _require_node(adj, start)
+    if len(adj) == 1:
+        node = next(iter(adj))
+        return {"path": [node, node], "distance": 0.0}
+    return _hamiltonian_dp(adj, start=start, end=None, cycle=True,
+                           max_states=max_states)
+
+
+def graph_matrices(graph, *, predicates=None, weights=None):
+    """Dense adjacency, degree and Laplacian matrices of an undirected graph.
+
+    The symmetric minimum-cost projection is used with nonnegative weights,
+    and self-loops are ignored. D = diag(row sums), L = D - A, and normalized
+    L = D^(-1/2) L D^(-1/2); isolate rows/columns are zero. Matrix indices
+    follow returned node_ids. These are spectral-analysis inputs, not an
+    eigensolver or a spectral clustering implementation.
+    """
+    adj = _adjacency(graph, predicates, "both", weights, nonnegative=True)
+    nodes = list(adj)
+    a = [[0.0 if u == v else adj[u].get(v, 0.0) for v in nodes] for u in nodes]
+    degree = [math.fsum(row) for row in a]
+    d = [[degree[i] if i == j else 0.0 for j in range(len(nodes))]
+         for i in range(len(nodes))]
+    laplacian = [[d[i][j] - a[i][j] for j in range(len(nodes))]
+                 for i in range(len(nodes))]
+    roots = [math.sqrt(value) for value in degree]
+    normalized = [[(laplacian[i][j] / roots[i] / roots[j]
+                    if roots[i] and roots[j] else 0.0)
+                   for j in range(len(nodes))] for i in range(len(nodes))]
+    return {"node_ids": nodes, "adjacency": a, "degree": d,
+            "laplacian": laplacian, "normalized_laplacian": normalized}
+
+
+def katz_score(graph, left, right, *, attenuation=0.1, tolerance=1e-10,
+               max_iterations=1000, predicates=None, direction="out"):
+    """Infinite Katz walk-series approximation with a certified tail bound.
+
+    Reuse the finite-length walk expansion. Require the sufficient (not
+    necessary) contraction condition alpha * maximum out-degree < 1.
+    Report the truncated sum, tail upper bound, iterations and convergence;
+    do not claim the infinite sum is exact or converged after a budget stop.
+    """
+    _integer(max_iterations, "max_iterations", 1)
+    alpha = _number(attenuation)
+    tolerance = _number(tolerance)
+    if not 0 < alpha < 1 or tolerance <= 0:
+        raise ValueError("invalid Katz attenuation or tolerance")
+    adj = _adjacency(graph, predicates, direction)
+    _require_node(adj, left)
+    _require_node(adj, right)
+    q = alpha * max(map(len, adj.values()), default=0)
+    if q >= 1:
+        raise ValueError("Katz contraction bound must be below one")
+    mass, terms = {left: 1.0}, []
+    bound = math.inf
+    for iteration in range(1, max_iterations + 1):
+        mass = _katz_step(adj, mass, alpha)
+        terms.append(mass.get(right, 0.0))
+        bound = math.fsum(mass.values()) * q / (1 - q)
+        if bound <= tolerance:
+            break
+    return {"score": math.fsum(terms), "tail_bound": bound,
+            "iterations": iteration, "converged": bound <= tolerance}
