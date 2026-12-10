@@ -1,0 +1,177 @@
+"""Hand-calculated, cross-algorithm and negative graph regressions."""
+from __future__ import annotations
+
+import math
+import unittest
+from itertools import combinations
+
+from ontolib import graph_algorithms as ga
+from ontolib.typed_graph import CycleError, Graph, GraphError
+
+
+def graph(nodes, edges):
+    result = Graph()
+    for node in nodes:
+        result.add(node, "Concept")
+    for s, p, t in edges:
+        result.link(s, p, t)
+    return result
+
+
+class GraphAlgorithmsTest(unittest.TestCase):
+    def test_paths_filters_and_negative_cycles(self):
+        edges = [("a", "r", "b"), ("a", "r", "c"), ("c", "r", "b"),
+                 ("b", "r", "d"), ("d", "other", "a")]
+        g = graph("abcde", edges)
+        weights = dict(zip(edges, [5, 1, 1, 2, 7]))
+        before = (list(g.nodes), list(g.edges))
+        self.assertEqual(ga.depth_first(g, "a", predicates=["r"]), ["b", "d", "c"])
+        self.assertEqual(ga.random_walk(g, "d", 3, predicates=["r"]), ["d"])
+        self.assertEqual(ga.random_walk(g, "b", 2, predicates=["r"]), ["b", "d"])
+        result = ga.dijkstra(g, "a", predicates=["r"], weights=weights)
+        self.assertEqual(result["distance"], dict(zip("abcde", [0, 2, 1, 4, None])))
+        self.assertEqual(result["predecessor"]["b"], "c")
+        self.assertEqual(ga.bellman_ford(g, "a", predicates=["r"], weights=weights), result)
+        self.assertEqual(ga.all_pairs_shortest_paths(g, predicates=["r"], weights=weights)["a"],
+                         result["distance"])
+        self.assertEqual(ga.dijkstra(g, "d", predicates=["r"], direction="in",
+                                     weights=weights)["distance"]["a"], 4)
+        weights[edges[2]] = -3
+        self.assertEqual(ga.bellman_ford(g, "a", predicates=["r"], weights=weights)["distance"]["d"], 0)
+        with self.assertRaisesRegex(ValueError, "negative"):
+            ga.dijkstra(g, "a", predicates=["r"], weights=weights)
+        weights[edges[-1]] = -2
+        with self.assertRaisesRegex(ValueError, "negative cycle"):
+            ga.bellman_ford(g, "a", weights=weights)
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
+    def test_closure_reduction_components(self):
+        edges = [("a", "r", "b"), ("b", "r", "c"), ("a", "r", "c"),
+                 ("c", "other", "a")]
+        g = graph("abcd", edges)
+        self.assertEqual(ga.strongly_connected_components(g), [["a", "b", "c"], ["d"]])
+        self.assertEqual(ga.strongly_connected_components(g, predicates=["r"]),
+                         [["a"], ["b"], ["c"], ["d"]])
+        self.assertEqual(ga.transitive_closure(g, "r"), [("a", "b"), ("a", "c"), ("b", "c")])
+        reduction = ga.transitive_reduction(g, "r")
+        self.assertEqual(reduction, [("a", "b"), ("b", "c")])
+        reduced = graph("abcd", [(s, "r", t) for s, t in reduction])
+        self.assertEqual(ga.transitive_closure(reduced, "r"), ga.transitive_closure(g, "r"))
+        g.link("c", "r", "a")
+        self.assertEqual(len(ga.transitive_closure(g, "r")), 9)
+        with self.assertRaises(CycleError):
+            ga.transitive_reduction(g, "r")
+        g.link("d", "r", "d")
+        self.assertIn(("d", "d"), ga.transitive_closure(g, "r"))
+
+    def test_long_scc_does_not_recurse(self):
+        nodes = list(map(str, range(1500)))
+        g = graph(nodes, [(a, "r", b) for a, b in zip(nodes, nodes[1:] + nodes[:1])])
+        self.assertEqual(ga.strongly_connected_components(g), [nodes])
+
+    def test_centralities(self):
+        g = graph("abcd", [("a", "r", "b"), ("b", "r", "c")])
+        self.assertEqual(ga.betweenness_centrality(g, direction="both"),
+                         {"a": 0, "b": 1, "c": 0, "d": 0})
+        self.assertEqual(ga.harmonic_centrality(g), {"a": 1.5, "b": 1, "c": 0, "d": 0})
+        self.assertAlmostEqual(ga.closeness_centrality(g)["a"], 4 / 9)
+        rank = ga.pagerank(g)
+        self.assertTrue(rank["converged"])
+        self.assertAlmostEqual(sum(rank["scores"].values()), 1)
+        self.assertGreater(rank["scores"]["c"], rank["scores"]["b"])
+        self.assertFalse(ga.pagerank(g, max_iterations=1)["converged"])
+        self.assertEqual(ga.pagerank(graph("", []))["scores"], {})
+        diamond = graph("abcd", [("a", "r", "b"), ("a", "r", "c"),
+                                 ("b", "r", "d"), ("c", "r", "d")])
+        self.assertEqual(ga.betweenness_centrality(diamond), {"a": 0, "b": .5, "c": .5, "d": 0})
+
+    def test_similarity_links_triangles_core_and_coloring(self):
+        g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "a"),
+                           ("c", "r", "d"), ("b", "other", "a")])
+        sim = ga.node_similarity(g, "a", "d", direction="both")
+        self.assertAlmostEqual(sim["jaccard"], .5)
+        self.assertEqual(sim["overlap"], 1)
+        self.assertAlmostEqual(sim["cosine"], 1 / math.sqrt(2))
+        self.assertIsNone(ga.node_similarity(g, "e", "e")["jaccard"])
+        scores = ga.link_scores(g, "a", "d")
+        self.assertEqual(scores["common_neighbors"], 1)
+        self.assertEqual(scores["total_neighbors"], 2)
+        self.assertEqual(scores["preferential_attachment"], 2)
+        self.assertAlmostEqual(scores["resource_allocation"], 1 / 3)
+        self.assertAlmostEqual(scores["adamic_adar"], 1 / math.log(3))
+        self.assertEqual(ga.triangle_count(g), {"total": 1, "per_node": dict(zip("abcde", [1, 1, 1, 0, 0]))})
+        self.assertAlmostEqual(ga.clustering_coefficient(g)["c"], 1 / 3)
+        self.assertEqual(ga.k_core(g, 2), ["a", "b", "c"])
+        self.assertEqual(ga.k_core(g, 0), list("abcde"))
+        self.assertEqual(ga.k_core(g, 3), [])
+        colors = ga.greedy_coloring(g)
+        self.assertEqual(len({colors[n] for n in "abc"}), 3)
+        self.assertTrue(all(colors[s] != colors[t] for s, _, t in g.edges))
+        g.link("a", "r", "a")
+        self.assertEqual(ga.triangle_count(g)["total"], 1)
+        with self.assertRaisesRegex(ValueError, "self-loop"):
+            ga.greedy_coloring(g)
+
+    def test_communities(self):
+        g = graph("abcxyzq", [(a, "r", b) for nodes in ("abc", "xyz")
+                               for a, b in combinations(nodes, 2)])
+        result = ga.label_propagation(g)
+        labels = result["labels"]
+        self.assertTrue(result["converged"])
+        self.assertEqual(len({labels[n] for n in "abc"}), 1)
+        self.assertEqual(len({labels[n] for n in "xyz"}), 1)
+        self.assertEqual(len({labels[n] for n in "axq"}), 3)
+        self.assertEqual(result, ga.label_propagation(g))
+
+    def test_forest_and_flow_cut_oracle(self):
+        edges = [("a", "r", "b"), ("a", "r", "c"), ("b", "r", "c"),
+                 ("b", "r", "d"), ("c", "r", "d"), ("c", "q", "d"),
+                 ("c", "r", "b")]
+        g = graph("abcde", edges)
+        weights = dict(zip(edges, [3, 2, 1, 5, 4, 1, 2]))
+        forest = ga.minimum_spanning_forest(g, weights=weights)
+        self.assertEqual(forest["weight"], 4)
+        self.assertEqual(forest["components"], 2)
+        self.assertEqual(len(forest["edges"]), 3)
+        flow = ga.maximum_flow(g, "a", "d", capacities=weights)
+        self.assertEqual(flow["value"], 5)
+        side = set(flow["source_side"])
+        self.assertEqual(flow["value"], sum(weights[e] for e in edges if e[0] in side and e[2] not in side))
+        # Independent exhaustive min-cut oracle for the small fixture.
+        cuts = []
+        for n in range(4):
+            for extra in combinations("bce", n):
+                side = {"a", *extra}
+                cuts.append(sum(weights[e] for e in edges if e[0] in side and e[2] not in side))
+        self.assertEqual(flow["value"], min(cuts))
+        self.assertEqual(ga.maximum_flow(g, "a", "e", capacities=weights)["value"], 0)
+
+    def test_reject_invalid_inputs(self):
+        edge = ("a", "r", "b")
+        g = graph("ab", [edge])
+        for invalid in (True, float("inf"), float("nan"), "2"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ga.dijkstra(g, "a", weights={edge: invalid})
+        with self.assertRaises(ValueError):
+            ga.dijkstra(g, "a", weights={})
+        with self.assertRaises(ValueError):
+            ga.depth_first(g, "missing")
+        with self.assertRaises(ValueError):
+            ga.depth_first(g, "a", predicates="r")
+        with self.assertRaises(ValueError):
+            ga.k_core(g, -1)
+        with self.assertRaises(ValueError):
+            ga.random_walk(g, "a", True)
+        with self.assertRaises(ValueError):
+            ga.pagerank(g, damping=1)
+        with self.assertRaises(ValueError):
+            ga.maximum_flow(g, "a", "a", capacities={edge: 1})
+        with self.assertRaises(ValueError):
+            ga.maximum_flow(g, "a", "b", capacities={edge: 1.5})
+        g.link("b", "r", "missing")
+        with self.assertRaises(GraphError):
+            ga.pagerank(g)
+
+
+if __name__ == "__main__":
+    unittest.main()
