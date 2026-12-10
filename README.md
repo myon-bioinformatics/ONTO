@@ -124,6 +124,21 @@ minimal = transitive_reduction(graph, "narrower")
 到達可能性だけを保存し、元の主張・証跡を削除しません。
 Neo4j GDS を参考にした小規模参照実装であり、同一スコア・性能・全仕様への準拠は未検証です。
 
+### 共通祖先・系譜の構造（木・DAG）
+
+`common_ancestors(graph, ["X", "Y"], predicate="parent")` は指定した
+関係に限定し、全共通祖先・最下位共通祖先（LCA の集合）・最短辺数・
+根からの最長深さを返します。既定は子→親で、親→子には
+`parent_direction="in"` を指定します。自分自身を含め、循環は拒否し、
+複数の最下位祖先を一つに決めません。共通祖先のない観測グラフは空集合です。
+未観測の系譜、遺伝子重複・種分化、同祖性や実年代は推定しません。
+意味的類似度は TaxOntOy、配列からの系統推定は SciSeqInfSuites に委ねます。
+
+A* は整合的なヒューリスティックを検証し、Yen はループなしの複数最短経路、
+PageRank は任意の personalization、HITS・固有ベクトル中心性は収束状況を返します。
+Clique Counting は厳密な指定サイズのクリーク数、Katz は指定長までの歩道の和です。
+Katz の無限級数や Neo4j GDS の実装一致を意味しません。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、
