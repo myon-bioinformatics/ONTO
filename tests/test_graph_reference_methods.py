@@ -638,5 +638,48 @@ class OccurrenceGraphTests(unittest.TestCase):
             kg.edge_directed_cycle([("a", "", "b")])
 
 
+    def test_fold_preserves_occurrence_policy_and_selected_relations(self):
+        edges = [("b", "s", "a"), ("a", "s", "b"), ("b", "s", "a"),
+                 ("a", "s", "b"), ("a", "s", "a"), ("b", "r", "a"),
+                 ("a", "r", "b"), ("d", "s", "c")]
+        self.assertEqual(kg.edge_collapse_reciprocal(edges, {"s": "mutual"}),
+                         [6, 5, 4, 1, 3, 7])
+        self.assertEqual(kg.edge_collapse_reciprocal(edges, {"s": "undirected"},
+                                                     keys=list(reversed(range(8)))),
+                         [7, 6, 5, 4, 3, 1])
+        g = Graph()
+        for node in "abcd":
+            g.add(node, "Concept")
+        for source, predicate, target in edges:
+            g.link(source, predicate, target)
+        self.assertEqual(ga.collapse_reciprocal(g, {"s": "mutual"}, predicates=["s"]),
+                         [("a", "s", "a"), ("a", "s", "b"), ("d", "s", "c")])
+        for invalid in ([], {"": "mutual"}, {"s": "wrong"}, {"s": []}):
+            with self.assertRaises(ValueError):
+                kg.edge_collapse_reciprocal(edges, invalid)
+        self.assertEqual(len(edges), 8)
+
+    def test_missing_chord_matches_independent_pair_enumeration(self):
+        rng = random.Random(73)
+        for _ in range(100):
+            edges = [(rng.choice("abc"), rng.choice("rs"), rng.choice("abc"))
+                     for _ in range(rng.randrange(12))]
+            keys = list(reversed(range(len(edges))))
+            witnesses = [(i, j) for i, (a, _, b) in enumerate(edges)
+                         for j, (c, _, d) in enumerate(edges)
+                         if b == c and a != d
+                         and all((s, t) != (a, d) for s, _, t in edges)]
+            expected = min(witnesses, key=lambda ij: (keys[ij[0]], ij[0], keys[ij[1]], ij[1]),
+                           default=None)
+            self.assertEqual(kg.edge_transitivity_witness(edges, keys=keys),
+                             None if expected is None else list(expected))
+        g = graph("abc", [("a", "b"), ("b", "c")])
+        self.assertEqual(ga.transitivity_witness(g), [("a", "r", "b"), ("b", "r", "c")])
+        g.link("a", "other", "c")
+        self.assertIsNone(ga.transitivity_witness(g))
+        self.assertIsNotNone(ga.transitivity_witness(g, predicates=["r"]))
+        self.assertIsNone(kg.edge_transitivity_witness([("a", "r", "b"), ("b", "r", "a")]))
+
+
 if __name__ == "__main__":
     unittest.main()
