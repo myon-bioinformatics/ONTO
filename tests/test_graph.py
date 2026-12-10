@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ontolib.graph import (
+from onto import (
     CycleError, Graph, GraphError, aggregate, dependency_order, execution_conformance,
 )
 
@@ -120,10 +120,10 @@ class TypedGraphContract(unittest.TestCase):
 
     def test_self_contained_implementation_under_isolation(self):
         with tempfile.TemporaryDirectory() as temporary:
-            target = Path(temporary) / "graph.py"
-            target.write_bytes((ROOT / "ontolib/graph.py").read_bytes())
+            target = Path(temporary) / "onto.py"
+            target.write_bytes((ROOT / "onto.py").read_bytes())
             script = (
-                "import sys; sys.path.insert(0,'.'); import graph as t;"
+                "import sys; sys.path.insert(0,'.'); import onto as t; assert 'ontolib' not in sys.modules;"
                 "g=t.Graph();g.add('x','Node');g.add('y','Node');g.link('x','child','y');"
                 "assert g.traverse('x',['child'])==['y'];"
                 "assert t.dependency_order({'y':{'x'}})==['x','y']"
@@ -131,6 +131,17 @@ class TypedGraphContract(unittest.TestCase):
             result = subprocess.run([sys.executable, "-I", "-S", "-c", script],
                                     cwd=temporary, text=True, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
+            help_result = subprocess.run([sys.executable, "-I", "-S", str(target), "--help"],
+                                         cwd=temporary, text=True, capture_output=True, timeout=15)
+            self.assertEqual(help_result.returncode, 0, help_result.stderr)
+            self.assertIn("usage: onto.py", help_result.stdout)
+            runpy_result = subprocess.run(
+                [sys.executable, "-I", "-S", "-c",
+                 "import runpy,sys; api=runpy.run_path('onto.py'); "
+                 "g=api['Graph'](); g.add('x','Node'); "
+                 "assert 'ontolib' not in sys.modules"],
+                cwd=temporary, text=True, capture_output=True, timeout=15)
+            self.assertEqual(runpy_result.returncode, 0, runpy_result.stderr)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ import random
 from collections import Counter, deque
 from itertools import combinations, count
 
-from ontolib.graph import Graph, dependency_order
+from onto import Graph, dependency_order
 
 __all__ = [
     "a_star",

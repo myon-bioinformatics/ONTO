@@ -8,7 +8,7 @@
 
 ## 役割
 
-- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とグラフそのものの操作**に専念し、正本は [ontolib/ontology.py](ontolib/ontology.py) と [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) に置く。**Cypher/SPARQLの生成・発行・データ取得は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** に委譲する。
+- 語彙・データ・評価結果の一次情報は各リポジトリ側に置く。**ONTOは語彙・オントロジーの検証とグラフそのものの操作**に専念し、正本は [onto.py](onto.py)（操作と入口）、[ontolib/graph_algorithms.py](ontolib/graph_algorithms.py)（汎用演算）、[ontolib/ontology.py](ontolib/ontology.py)（語彙）に置く。**Cypher/SPARQLの生成・発行・データ取得は [QueRyu](https://github.com/myon-bioinformatics/QueRyu)** に委譲する。
 - 更新は末端（孫）のリポジトリから。ONTO はそれを集めてリンクする
 
 ## 紐付け先
@@ -25,31 +25,30 @@
 
 ### グラフ操作・型付き有向グラフ（stdlib-only）
 
-[`ontolib/graph.py`](ontolib/graph.py) は、型付きノードと述語付きの有向辺を**挿入順を保って**構築する汎用APIです。ノードID衝突・参照先欠落は明示的に失敗します。
+[`onto.py`](onto.py) は、型付きノードと述語付きの有向辺を**挿入順を保って**構築する汎用APIです。ノードID衝突・参照先欠落は明示的に失敗します。
 `Graph.add/link/validate/out/inc/reverse_index/traverse/of_type`、`aggregate`、`dependency_order` を公開します。
 Python標準ライブラリだけを用いる単一ファイルで、利用側は固定コミットの同一内容を vendor し、独自のグラフ核を重複実装しません。
-従来の `ontolib/knowledgegraph.py` は辞書構造の非破壊的加工・検索・Mermaidを提供し、`ontolib/graph.py` は**構築中の可変グラフと挿入順付き照合**を担当します。
-これは新しい互換レイヤーではありません。
+従来の `ontolib/knowledgegraph.py` は辞書構造の非破壊的加工・検索・Mermaidを提供し、`onto.py` は**構築中の可変グラフと挿入順付き照合**を担当します。
+旧 `typed_graph.py` と改名候補 `graph.py` は残しません。
 
 ## 提供する CLI と Python API
 
-入口・操作・演算の責務を分けます。
+入口と基本操作は `onto.py` に集約し、汎用演算を別に育てます。
 
-- `onto.py` は唯一の CLI 入口で、入力・処理選択・出力を担当します。
-- `ontolib/graph.py` は型付きグラフのデータ構造・基本操作と単一ファイル配布契約の正本です。
-- `ontolib/graph_algorithms.py` はグラフに対する読み取り専用の汎用演算を担当し、`graph.py` の API を利用します。逆方向の依存はありません。
+- `onto.py` は唯一の CLI 入口であり、型付きグラフのデータ構造・基本操作と単一ファイル配布契約の正本です。Graph API は単独で動作し、専門 CLI の実装は必要時にだけ読み込みます。
+- `ontolib/graph_algorithms.py` はグラフに対する読み取り専用の汎用演算を担当し、`onto.Graph` と基本操作を利用します。演算モジュールの eager import は行いません。
 - 辞書形式のデータ変換・索引・描画等の既存 `knowledgegraph.py` は、独立した配布先の移行を検証するまで別契約として扱います。汎用演算の重複は今後の集約対象であり、今回の改名はその全廃を意味しません。
 
 
 
-`onto.py` が唯一の CLI 入口です。Python API は `ontolib.knowledgegraph`（グラフ操作）、`ontolib.ontology`（語彙・同一性・RDF）、`ontolib.graph`（型付きグラフ）、`ontolib.shacl`（任意依存を使う SHACL 検証）で提供します。ルートに旧モジュールや互換ラッパーを置きません。標準ライブラリだけで動くグラフ・語彙処理は、必要な実装ファイルを固定コミットから単独 vendor できます。
+`onto.py` が唯一の CLI 入口です。Python API は `ontolib.knowledgegraph`（グラフ操作）、`ontolib.ontology`（語彙・同一性・RDF）、`onto`（型付きグラフ）、`ontolib.shacl`（任意依存を使う SHACL 検証）で提供します。ルートに旧モジュールや互換ラッパーを置きません。標準ライブラリだけで動くグラフ・語彙処理は、必要な実装ファイルを固定コミットから単独 vendor できます。
 
 checkout を `uv pip install .` で導入すると、どのプロジェクトからも次の入口を使えます。
 
 ```python
 from ontolib import ontology
 from ontolib import knowledgegraph
-from ontolib.graph import Graph
+from onto import Graph
 ```
 
 [分類例](examples/shared_taxonomy.py) は同じグラフで語彙検査・循環検出・Mermaid 表示を行います。
@@ -106,7 +105,7 @@ hits = knowledgegraph.numeric_search(
 
 ## 共通グラフアルゴリズム（標準ライブラリ）
 
-`ontolib.graph_algorithms` は既存 `ontolib.graph.Graph` を入力にする読み取り専用の
+`ontolib.graph_algorithms` は既存 `onto.Graph` を入力にする読み取り専用の
 グラフ演算です。BFS は既存 `Graph.traverse`、循環・トポロジカル順序は既存
 `knowledgegraph` / `dependency_order` を利用し、別のグラフ形式を増やしません。
 分析の分野別解釈は TopOntoLogy、分類・意味は TaxOntOy、論理的な根拠は OnTautoLogy、
@@ -114,7 +113,7 @@ DB・Cypher/SPARQL は QueRyu の責務です。
 
 ```python
 from ontolib.graph_algorithms import dijkstra, pagerank, transitive_reduction
-from ontolib.graph import Graph
+from onto import Graph
 
 graph = Graph()
 for node in ("A", "B", "C"):

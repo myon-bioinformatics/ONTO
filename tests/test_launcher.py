@@ -31,7 +31,9 @@ class Launcher(unittest.TestCase):
         self.assertFalse((root / "ontolib/onto_cli.py").exists())
         self.assertFalse((root / "ontolib/typed_graph.py").exists())
         self.assertFalse((root / "typed_graph.py").exists())
-        for name in ("ontology", "knowledgegraph", "graph", "graph_algorithms"):
+        self.assertFalse((root / "ontolib/graph.py").exists())
+        self.assertFalse((root / "graph.py").exists())
+        for name in ("ontology", "knowledgegraph", "graph_algorithms"):
             self.assertFalse((root / f"{name}.py").exists())
             self.assertTrue((root / "ontolib" / f"{name}.py").is_file())
         project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
@@ -64,7 +66,7 @@ class Launcher(unittest.TestCase):
             root = Path(folder)
             (root / "ontolib").mkdir()
             for name in ("onto.py", "ontolib/__init__.py", "ontolib/knowledgegraph.py",
-                         "ontolib/ontology.py", "ontolib/graph.py", "ontolib/graph_algorithms.py", "ontolib/shacl.py"):
+                         "ontolib/ontology.py", "ontolib/graph_algorithms.py", "ontolib/shacl.py"):
                 (root / name).write_bytes((source / name).read_bytes())
             result = run_cli(root / "onto.py", "order", "-", cwd=root,
                              python_options=("-E", "-s", "-S"), stdin=json.dumps(graph), timeout=10)
@@ -75,7 +77,7 @@ class Launcher(unittest.TestCase):
                 "import json, sys\n"
                 "sys.path.insert(0, '.')\n"
                 "from ontolib import knowledgegraph, ontology, graph_algorithms, shacl\n"
-                "from ontolib.graph import Graph\n"
+                "from onto import Graph\n"
                 "graph = json.load(sys.stdin)\n"
                 "typed = Graph()\n"
                 "for node in graph['nodes']:\n"

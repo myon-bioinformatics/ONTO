@@ -7,7 +7,7 @@ import unittest
 from itertools import combinations
 
 from ontolib import graph_algorithms as ga
-from ontolib.graph import Graph
+from onto import Graph
 
 
 def graph(nodes, edges, kinds=None):
