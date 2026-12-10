@@ -28,10 +28,13 @@ __all__ = [
     "clustering_coefficient",
     "common_ancestors",
     "conductance",
+    "core_numbers",
     "delta_stepping",
+    "density",
     "depth_first",
     "dijkstra",
     "directed_steiner_tree",
+    "distance_summary",
     "eigenvector_centrality",
     "filtered_node_similarity",
     "graph_isomorphism",
@@ -53,6 +56,7 @@ __all__ = [
     "pagerank",
     "prize_collecting_steiner_tree",
     "random_walk",
+    "same_community",
     "simrank",
     "speaker_listener_label_propagation",
     "strongly_connected_components",
@@ -482,23 +486,45 @@ def clustering_coefficient(graph, *, predicates=None):
             if len(neighbors) > 1 else 0.0 for node, neighbors in adj.items()}
 
 
+def core_numbers(graph, *, predicates=None):
+    """Core number of every vertex in the simple undirected projection.
+
+    Linear-time degree-bucket peeling (Batagelj-Zaversnik). Parallel edges
+    and loops are collapsed/ignored by the existing simple projection.
+    Isolated vertices have core number zero. Output follows graph node order.
+    """
+    adj = _simple(graph, predicates)
+    degrees = {node: len(neighbors) for node, neighbors in adj.items()}
+    if not degrees:
+        return {}
+    buckets = [[] for _ in range(max(degrees.values()) + 1)]
+    for node, degree in degrees.items():
+        buckets[degree].append(node)
+    vertices, boundaries = [], []
+    for bucket in buckets:
+        boundaries.append(len(vertices))
+        vertices.extend(bucket)
+    position = {node: i for i, node in enumerate(vertices)}
+    for v in vertices:
+        for u in adj[v]:
+            if degrees[u] <= degrees[v]:
+                continue
+            d, old = degrees[u], position[u]
+            first = boundaries[d]
+            w = vertices[first]
+            if u != w:
+                vertices[old], vertices[first] = w, u
+                position[w], position[u] = old, first
+            boundaries[d] += 1
+            degrees[u] -= 1
+    return degrees
+
+
 def k_core(graph, k, *, predicates=None):
     """Vertices in the maximal induced simple undirected subgraph of min degree k."""
     _integer(k, "k", 0)
-    adj = _simple(graph, predicates)
-    degree = {node: len(neighbors) for node, neighbors in adj.items()}
-    removed, queue = set(), deque(node for node in adj if degree[node] < k)
-    while queue:
-        node = queue.popleft()
-        if node in removed:
-            continue
-        removed.add(node)
-        for other in adj[node]:
-            if other not in removed:
-                degree[other] -= 1
-                if degree[other] < k:
-                    queue.append(other)
-    return [node for node in adj if node not in removed]
+    return [node for node, core in core_numbers(graph, predicates=predicates).items()
+            if core >= k]
 
 
 def label_propagation(graph, *, predicates=None, max_iterations=100):
@@ -1512,3 +1538,57 @@ def graph_isomorphism(left, right, *, predicates=None, match_types=True, max_sta
         return None
     return subgraph_isomorphism(left, right, predicates=predicates, induced=True,
                                 match_types=match_types, max_states=max_states)
+
+
+def density(graph, *, predicates=None, direction="both"):
+    """Simple-projection density, excluding loops; zero for fewer than two nodes.
+
+    Directed density is m/(n*(n-1)); undirected density is 2*m/(n*(n-1)).
+    Parallel selected relationships collapse, and isolated nodes count.
+    """
+    adj = _adjacency(graph, predicates, direction)
+    n = len(adj)
+    if n < 2:
+        return 0.0
+    arcs = sum(t != s for s, neighbors in adj.items() for t in neighbors)
+    return arcs / (n * (n - 1))
+
+
+def distance_summary(graph, *, predicates=None, direction="both", weights=None):
+    """Eccentricity per node, radius and diameter of the selected projection.
+
+    With no weights, distances count edges; otherwise reuse nonnegative
+    Dijkstra costs. An unreachable vertex makes that source's eccentricity
+    undefined (None), and the whole graph's radius/diameter undefined.
+    Empty graphs have no radius/diameter; a singleton has both zero.
+    """
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    values = {}
+    for source in adj:
+        if weights is None:
+            dist = _unweighted(adj, source)[0]
+            values[source] = max(dist.values()) if len(dist) == len(adj) else None
+        else:
+            dist = _dijkstra(adj, source)["distance"]
+            values[source] = (max(dist.values())
+                              if all(v is not None for v in dist.values()) else None)
+    defined = bool(values) and all(v is not None for v in values.values())
+    return {"eccentricity": values,
+            "radius": min(values.values()) if defined else None,
+            "diameter": max(values.values()) if defined else None}
+
+
+def same_community(graph, left, right, *, labels):
+    """Return one for equal declared partition labels, else zero.
+
+    This is a link-prediction feature, not evidence of an actual edge.
+    All graph vertices must have a label; overlapping SLPA memberships
+    are not a single partition and are outside this API.
+    """
+    graph.validate()
+    _partition(graph.nodes, labels)
+    _require_node(graph.nodes, left)
+    _require_node(graph.nodes, right)
+    if left == right:
+        raise ValueError("link endpoints must differ")
+    return int(labels[left] == labels[right])

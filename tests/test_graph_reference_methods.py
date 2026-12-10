@@ -207,5 +207,76 @@ class InfluenceAndMatchingTests(unittest.TestCase):
             ga.subgraph_isomorphism(p, t, max_states=1)
 
 
+class GraphMeasuresTests(unittest.TestCase):
+    def test_core_numbers_reuse_k_core_and_match_independent_peeling(self):
+        rng = random.Random(52)
+        for case in range(20):
+            nodes = list("abcdefg")
+            edges = [(a, b) for a, b in combinations(nodes, 2) if rng.random() < .4]
+            g = graph(nodes, edges)
+            g.link("a", "r", "a")
+            g.link("a", "other", "a")
+            if edges:
+                a, b = edges[0]
+                g.link(b, "other", a)
+            expected = dict.fromkeys(nodes, 0)
+            for k in range(len(nodes)):
+                remaining = set(nodes)
+                while True:
+                    counts = {n: 0 for n in remaining}
+                    for a, b in edges:
+                        if a in remaining and b in remaining:
+                            counts[a] += 1
+                            counts[b] += 1
+                    removed = {n for n, degree in counts.items() if degree < k}
+                    if not removed:
+                        break
+                    remaining -= removed
+                for n in remaining:
+                    expected[n] = k
+                with self.subTest(case=case, k=k):
+                    self.assertEqual(ga.k_core(g, k), [n for n in nodes if n in remaining])
+            self.assertEqual(ga.core_numbers(g), expected)
+        self.assertEqual(ga.core_numbers(graph("", [])), {})
+
+    def test_density_and_distance_summary(self):
+        g = graph("abcd", [("a", "b"), ("b", "c"), ("c", "d")])
+        self.assertAlmostEqual(ga.density(g), .5)
+        self.assertAlmostEqual(ga.density(g, direction="out"), .25)
+        self.assertEqual(ga.distance_summary(g),
+                         {"eccentricity": dict(zip("abcd", [3, 2, 2, 3])),
+                          "radius": 2, "diameter": 3})
+        self.assertIsNone(ga.distance_summary(g, direction="out")["diameter"])
+        self.assertEqual(ga.distance_summary(g, direction="out")["eccentricity"],
+                         dict(zip("abcd", [3, None, None, None])))
+        g.link("a", "other", "a")
+        g.link("b", "other", "a")
+        self.assertAlmostEqual(ga.density(g, predicates=["r"]), .5)
+        self.assertAlmostEqual(ga.density(g), .5)
+        weights = dict(zip(g.edges[:3], [1, 2, 4]))
+        self.assertEqual(ga.distance_summary(g, predicates=["r"], weights=weights),
+                         {"eccentricity": dict(zip("abcd", [7, 6, 4, 7])),
+                          "radius": 4, "diameter": 7})
+        g.add("q", "Concept")
+        self.assertIsNone(ga.distance_summary(g)["radius"])
+        self.assertEqual(ga.distance_summary(graph("a", [])),
+                         {"eccentricity": {"a": 0}, "radius": 0, "diameter": 0})
+        self.assertEqual(ga.distance_summary(graph("", [])),
+                         {"eccentricity": {}, "radius": None, "diameter": None})
+        self.assertEqual(ga.density(graph("a", [])), 0)
+
+    def test_same_community_checks_partition_and_distinct_endpoints(self):
+        g = graph("abc", [("a", "b")])
+        labels = {"a": 1, "b": 1, "c": 2}
+        self.assertEqual(ga.same_community(g, "a", "b", labels=labels), 1)
+        self.assertEqual(ga.same_community(g, "a", "c", labels=labels), 0)
+        with self.assertRaises(ValueError):
+            ga.same_community(g, "a", "b", labels={"a": 1})
+        with self.assertRaises(ValueError):
+            ga.same_community(g, "a", "a", labels=labels)
+        with self.assertRaises(ValueError):
+            ga.same_community(g, "a", "missing", labels=labels)
+
+
 if __name__ == "__main__":
     unittest.main()
