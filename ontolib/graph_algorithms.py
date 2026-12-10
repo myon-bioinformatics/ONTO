@@ -1926,7 +1926,7 @@ def hopcroft_karp(graph, *, predicates=None, left=None):
         "unmatched_left": [u for u in left_nodes if lm[u] is None],
         "unmatched_right": [v for v in right_nodes if rm[v] is None],
         "minimum_vertex_cover": [n for n in adj if
-                                 (n in chosen and n not in reachable_left) or n in reachable_right],
+                                 (n in lm and n not in reachable_left) or n in reachable_right],
     }
 
 
