@@ -209,6 +209,24 @@ class StructuralTransferTests(unittest.TestCase):
         with self.assertRaises(GraphError):
             ga.weakly_connected_components(g, predicates=["r"])
 
+    def test_dag_inventory_order_parallel_isolate_and_cycle(self):
+        g = graph("edcba", [("a", "r", "b"), ("a", "parallel", "b"),
+                            ("a", "r", "c"), ("c", "r", "d")])
+        before = (list(g.nodes), list(g.edges))
+        expected = {"nodes": 5, "edges": 4, "roots": ["e", "a"],
+                    "leaves": ["e", "d", "b"], "layers": [["e", "a"], ["c", "b"], ["d"]],
+                    "max_depth": 3, "is_dag": True}
+        self.assertEqual(ga.dag_inventory(g), expected)
+        self.assertEqual(ga.dag_inventory(g, predicates=iter(["r"])), {**expected, "edges": 3})
+        self.assertEqual(ga.dag_inventory(graph("", [])),
+                         {"nodes": 0, "edges": 0, "roots": [], "leaves": [],
+                          "layers": [], "max_depth": 0, "is_dag": True})
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+        g.link("d", "cycle", "a")
+        with self.assertRaises(CycleError):
+            ga.dag_inventory(g)
+        self.assertEqual(ga.dag_inventory(g, predicates=["r"]), {**expected, "edges": 3})
+
     def test_dag_longest_paths_weighted_parallel_and_negative(self):
         g = graph("abcde", [("a", "r", "b"), ("a", "q", "b"), ("a", "r", "c"),
                             ("b", "r", "d"), ("c", "r", "d")])
