@@ -217,6 +217,41 @@ eccentricity・radius・diameter、同一コミュニティ指標も公開しま
 固有値計算やクラスタリングそのものとは区別します。
 Katz の有限和と無限級数の近似は同じ歩道展開を利用し、収縮条件と残差上界を明示します。
 
+
+### 汎用グラフ分析の12分類
+
+分類は分析目的の整理であり、API一覧の正本は `graph_algorithms.__all__` です。
+Neo4j GDS / NetworkX の同名 API との互換性や全手法の網羅を意味しません。
+
+| 分類 | 主な既存の手法・入口 |
+| --- | --- |
+| 探索 | BFS (`Graph.traverse`), DFS, 複数起点 Dijkstra（単位重みでも利用可） |
+| 経路 | Dijkstra, Bellman–Ford, A*, Yen, Floyd–Warshall |
+| 中心性 | Degree, PageRank, Betweenness, HITS, Closeness, Harmonic |
+| 連結性 | WCC, SCC |
+| 耐障害性 | Bridges, Articulation Points, Dominators, 大域最小カット |
+| 閉路・密集性 | Cycle Basis, Directed Cycle, Triangle, Clique, K-Core |
+| 類似度 | Node Similarity, SimRank, top-k, `knowledgegraph.neighbors`（ベクトル KNN） |
+| 集団検出 | Louvain, LPA, SLPA, Modularity |
+| 最適化 | MST, Maximum Flow, Minimum Cost Maximum Flow, Matching, Steiner |
+| 階層構造 | DAG Inventory, LCA, Common Ancestors, Tree Partitions |
+| 照合・予測 | Graph Isomorphism, Subgraph Isomorphism, WL Hash, Link Scores |
+| 埋め込み | FastRP（トポロジーのみの参照実装） |
+
+`multi_source_dijkstra` は複数起点を一つの優先度キューに投入し、既存の
+単一起点 Dijkstra と同じ緩和を用います。`global_minimum_cut` は既存の最大流から
+全体の最小カットと分割を求め、無向モードでは逆向きの入力三つ組も別容量として加算します。
+`weisfeiler_lehman_hash` は型・述語・方向を保つ候補絞り込みであり、
+ハッシュ一致を同型の証明と扱いません。`fast_random_projection` は乱数射影・
+隣接平均・正規化和を使う小規模の FastRP 参照実装です。ノード属性や次数補正、
+学習は含まず、Neo4j の値との一致は未検証です。ベクトル KNN は既存の
+`knowledgegraph.neighbors` を再利用します。
+
+参照: [NetworkX algorithms](https://networkx.org/documentation/stable/reference/algorithms/index.html) /
+[Neo4j GDS algorithms](https://neo4j.com/docs/graph-data-science/current/algorithms/) /
+[FastRP](https://neo4j.com/docs/graph-data-science/current/machine-learning/node-embeddings/fastrp/)。
+Leiden・Node2Vec・GraphSAGE などは未対応の代表例であり、近似の別手法を同名で公開しません。
+
 ## 🕸 グラフの作成・抽出・回転・マスク・負例
 
 [ontolib/knowledgegraph.py](ontolib/knowledgegraph.py) はグラフの**データ操作**の正本です。DBやLLMなしで、

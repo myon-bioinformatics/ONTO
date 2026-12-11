@@ -9,7 +9,9 @@ These are small reference implementations, not Neo4j GDS compatibility APIs.
 """
 from __future__ import annotations
 
+import hashlib
 import heapq
+import json
 import math
 import random
 from collections import Counter, deque
@@ -53,8 +55,10 @@ __all__ = [
     "eulerian_trail",
     "filtered_node_similarity",
     "floyd_warshall",
+    "fast_random_projection",
     "graph_isomorphism",
     "graph_matrices",
+    "global_minimum_cut",
     "greedy_coloring",
     "hamiltonian_path",
     "harmonic_centrality",
@@ -74,6 +78,7 @@ __all__ = [
     "maximum_k_cut",
     "minimum_cost_maximum_flow",
     "minimum_spanning_forest",
+    "multi_source_dijkstra",
     "modularity",
     "node_similarity",
     "pagerank",
@@ -94,6 +99,7 @@ __all__ = [
     "tree_partitions",
     "triangle_count",
     "weakly_connected_components",
+    "weisfeiler_lehman_hash",
     "weighted_bipartite_matching",
     "yen_shortest_paths",
 ]
@@ -183,10 +189,15 @@ def depth_first(graph, start, *, predicates=None, direction="out"):
 
 
 def _dijkstra(adj, start):
-    _require_node(adj, start)
+    return _multi_source_dijkstra(adj, (start,))
+
+
+def _multi_source_dijkstra(adj, starts):
+    for start in starts:
+        _require_node(adj, start)
     seq = count()
-    dist, parent = {start: 0.0}, {}
-    queue = [(0.0, next(seq), start)]
+    dist, parent = dict.fromkeys(starts, 0.0), {}
+    queue = [(0.0, next(seq), start) for start in starts]
     while queue:
         cost, _, node = heapq.heappop(queue)
         if cost != dist[node]:
@@ -206,6 +217,23 @@ def dijkstra(graph, start, *, predicates=None, direction="out", weights=None):
     to a finite cost. All selected edges are validated, including unreachable ones.
     """
     return _dijkstra(_adjacency(graph, predicates, direction, weights, nonnegative=True), start)
+
+
+def multi_source_dijkstra(graph, sources, *, predicates=None, direction="out", weights=None):
+    """Distances and predecessor forest from the nearest of nonempty sources.
+
+    A single shared priority queue, not repeated Dijkstra. The sources have
+    distance zero and no predecessor. Equal costs retain the first discovery
+    in source / adjacency order. With unit costs this is multi-source BFS
+    in distance semantics; unreachable values are None.
+    """
+    if isinstance(sources, (str, bytes)):
+        raise ValueError("sources must be a collection of IDs")
+    starts = tuple(dict.fromkeys(sources))
+    if not starts:
+        raise ValueError("sources must be nonempty")
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    return _multi_source_dijkstra(adj, starts)
 
 
 def all_pairs_shortest_paths(graph, *, predicates=None, direction="out", weights=None):
@@ -674,6 +702,48 @@ def maximum_flow(graph, source, sink, *, predicates=None, capacities):
         value += amount
     return {"value": value, "source_side": [node for node in residual if node in parent],
             "sink_side": [node for node in residual if node not in parent]}
+
+
+def global_minimum_cut(graph, *, predicates=None, capacities=None, directed=True):
+    """Exact global nontrivial edge cut via existing maximum_flow.
+
+    With unit capacities each selected triple counts once. In undirected mode
+    each triple represents an undirected edge: reciprocal and distinct predicate
+    triples add capacity. Loops cannot cross a cut. At least two nodes required.
+    Return value and both partitions, including isolates. Test both orientations
+    of a fixed pivot in the directed case; any nontrivial partition separates
+    that pivot from another vertex. Intended for small reference graphs.
+    """
+    if type(directed) is not bool or len(graph.nodes) < 2:
+        raise ValueError("expected directed bool and at least two nodes")
+    edges = _edges(graph, predicates)
+    caps = {}
+    projection = Graph()
+    for node in graph.nodes:
+        projection.add(node, graph.nodes[node]["type"])
+    for s, p, t in edges:
+        edge = (s, p, t)
+        if capacities is not None and edge not in capacities:
+            raise ValueError("missing edge capacity")
+        cap = 1 if capacities is None else capacities[edge]
+        _integer(cap, "capacity", 0)
+        if s == t:
+            continue
+        for u, v in ((s, t),) if directed else ((s, t), (t, s)):
+            key = (u, "cut", v)
+            projection.link(*key)
+            caps[key] = caps.get(key, 0) + cap
+    pivot, *others = graph.nodes
+    best = None
+    for other in others:
+        pairs = ((pivot, other), (other, pivot)) if directed else ((pivot, other),)
+        for source, sink in pairs:
+            result = maximum_flow(projection, source, sink, capacities=caps)
+            if best is None or result["value"] < best["value"]:
+                best = result
+            if best["value"] == 0:
+                return best
+    return best
 
 
 def _restore_path(predecessor, start, goal):
@@ -2468,3 +2538,83 @@ def katz_score(graph, left, right, *, attenuation=0.1, tolerance=1e-10,
             break
     return {"score": math.fsum(terms), "tail_bound": bound,
             "iterations": iteration, "converged": bound <= tolerance}
+
+
+def weisfeiler_lehman_hash(graph, *, predicates=None, iterations=3, match_types=True):
+    """Typed, directed 1-WL neighborhood fingerprint, independent of node IDs.
+
+    Preserve predicate labels and edge direction. Include initial and refined
+    color histograms; ignore non-type node properties. Identical hashes are
+    candidates, NOT proof of isomorphism: use graph_isomorphism for that.
+    This is a local SHA-256 representation, not NetworkX hash compatibility.
+    """
+    _integer(iterations, "iterations", 0)
+    if type(match_types) is not bool:
+        raise ValueError("match_types must be bool")
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, separators=(",", ":"),
+                                         ensure_ascii=True).encode("ascii")).hexdigest()
+
+    adjacency = {node: [] for node in graph.nodes}
+    for s, p, t in _edges(graph, predicates):
+        adjacency[s].append(("out", p, t))
+        adjacency[t].append(("in", p, s))
+    colors = {n: digest(["type", graph.nodes[n]["type"]] if match_types else [])
+              for n in adjacency}
+    history = [sorted(Counter(colors.values()).items())]
+    for _ in range(iterations):
+        colors = {n: digest([colors[n], sorted((d, p, colors[v])
+                                                for d, p, v in adjacency[n])])
+                  for n in adjacency}
+        history.append(sorted(Counter(colors.values()).items()))
+    return digest(["onto-wl/1", match_types, iterations, history])
+
+
+def fast_random_projection(graph, dimensions, *, predicates=None, direction="both",
+                           iteration_weights=(0.0, 1.0, 1.0), self_influence=0.0, seed=0):
+    """Small unweighted topology-only FastRP reference (normalized propagation).
+
+    Very sparse random projections (+/-1 with probability 1/6 each, else zero)
+    followed by repeated neighborhood means. Sum L2-normalized intermediate
+    vectors with the given weights and optional initial-vector contribution.
+    The common sqrt(3) projection scale cancels in normalization. Zero rows
+    stay zero on normalization, and a node without neighbors has zero later
+    rows. Fixed node IDs, seed, and parameters give deterministic results.
+    Parallel relations collapse to one neighbor, and self loops participate.
+    No property projection, degree scaling, training or GDS compatibility.
+    Use knowledgegraph.neighbors for existing cosine top-k over the output.
+    """
+    _integer(dimensions, "dimensions", 1)
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer")
+    if isinstance(iteration_weights, (str, bytes)):
+        raise ValueError("iteration_weights must be numeric weights")
+    coefficients = [_number(w) for w in iteration_weights]
+    self_influence = _number(self_influence)
+    if not any([self_influence, *coefficients]):
+        raise ValueError("at least one coefficient must be nonzero")
+    adj = _adjacency(graph, predicates, direction)
+    rng = random.Random(seed)
+    previous = {n: [float((1, -1, 0, 0, 0, 0)[rng.randrange(6)])
+                    for _ in range(dimensions)] for n in sorted(adj)}
+    result = {n: [0.0] * dimensions for n in adj}
+
+    def accumulate(rows, weight):
+        if not weight:
+            return
+        for n, row in rows.items():
+            norm = math.hypot(*row)
+            if norm:
+                result[n] = [_add(a, weight * (b / norm))
+                             for a, b in zip(result[n], row)]
+
+    accumulate(previous, self_influence)
+    for coefficient in coefficients:
+        previous = {
+            n: [math.fsum(previous[v][i] for v in sorted(neighbors)) / len(neighbors)
+                for i in range(dimensions)] if neighbors else [0.0] * dimensions
+            for n, neighbors in adj.items()
+        }
+        accumulate(previous, coefficient)
+    return result
