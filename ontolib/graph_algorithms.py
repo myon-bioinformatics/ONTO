@@ -1763,11 +1763,16 @@ def dag_inventory(graph, *, predicates=None):
     triples count separately. A cyclic projection raises CycleError.
     This reports topology, not coordinates, labels, or rendering.
     """
+    if isinstance(predicates, (str, bytes)):
+        raise ValueError("predicates must be a collection of relation names")
     selected = None if predicates is None else tuple(predicates)
+    # Unit-edge distances are mathematically integral; the numeric path
+    # provider represents weights as finite floats.
     distance = dag_longest_paths(graph, predicates=selected)["distance"]
+    depths = {node: int(depth) for node, depth in distance.items()}
     degrees = degree_counts(graph, predicates=selected)
-    layers = [[] for _ in range(max(distance.values(), default=-1)+1)]
-    for node, depth in distance.items():
+    layers = [[] for _ in range(max(depths.values(), default=-1)+1)]
+    for node, depth in depths.items():
         layers[depth].append(node)
     return {"nodes": len(distance), "edges": sum(row["out"] for row in degrees.values()),
             "roots": [node for node, row in degrees.items() if row["in"] == 0],
