@@ -784,7 +784,7 @@ class GraphAnalysisCoverageTests(unittest.TestCase):
         norm = math.sqrt(sum(v*v for v in vector))
         for a, b in zip(averaged["a"], vector):
             self.assertAlmostEqual(a, b/norm if norm else 0.0)
-        self.assertEqual(set(kg.neighbors(one, k=2)), set(g.nodes))
+        self.assertEqual(set(ga.neighbors(one, k=2)), set(g.nodes))
         self.assertEqual(g.edges[:-1], original)
         for kwargs in ({"iteration_weights": ()}, {"iteration_weights": (float("nan"),)},
                        {"seed": True}):

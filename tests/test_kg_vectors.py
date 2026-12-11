@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ontolib import graph_algorithms as ga
 from ontolib import knowledgegraph as kg
 
 TEXTS = {"ModuleNotFoundError": "ModuleNotFoundError No module named モジュールが見つからない",
@@ -71,18 +72,24 @@ class VectorTests(unittest.TestCase):
             index = kg.vector_index(TEXTS, doc_tf_cap=cap, keep=8)
             self.assertTrue(all(len(row) <= 8 for row in index["docs"].values()))
 
+    def test_vector_algorithms_have_one_owner(self):
+        for name in ("neighbors", "weighted_rms", "numeric_search"):
+            self.assertIn(name, ga.__all__)
+            self.assertFalse(hasattr(kg, name))
+            self.assertNotIn(name, kg.__all__)
+
     def test_packed_embeddings_keep_their_neighbours(self):
         vectors = {"a": [1.0, 0.1, 0.0], "b": [0.9, 0.2, 0.0], "c": [0.0, 0.0, 1.0], "d": [-1.0, 0.0, 0.0]}
         packed = {key: kg.pack_vector(v) for key, v in vectors.items()}
         self.assertTrue(all(p.startswith("int8:") for p in packed.values()))
         back = kg.unpack_vector(packed["a"])
         self.assertAlmostEqual(sum(x * x for x in back), 1.0, places=1)
-        for table in (kg.neighbors(vectors, k=2), kg.neighbors(packed, k=2)):
+        for table in (ga.neighbors(vectors, k=2), ga.neighbors(packed, k=2)):
             self.assertEqual([o for o, _ in table["a"]], ["b", "c"])
             self.assertEqual([o for o, _ in table["c"]], ["a", "b"])                 # all at 0: ties by id
-        self.assertEqual([o for o, _ in kg.neighbors(vectors, k=3, floor=0.5)["a"]], ["b"])
+        self.assertEqual([o for o, _ in ga.neighbors(vectors, k=3, floor=0.5)["a"]], ["b"])
         with self.assertRaises(ValueError):
-            kg.neighbors({"a": [1.0], "b": [1.0, 0.0]})
+            ga.neighbors({"a": [1.0], "b": [1.0, 0.0]})
         with self.assertRaises(ValueError):
             kg.unpack_vector("float:AAAA")
 

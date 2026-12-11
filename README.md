@@ -76,22 +76,24 @@ knowledgegraph.search(index, "module not found")   # [(id, score), ...] 近い�
 
 - `vector_index`: 文字 n-gram の TF-IDF。`ModuleNotFoundError` は module・not・found・error にも分けるので、部分の言葉でも当たる。結果はそのまま JSON にでき、作るのは 1 回（ビルド時）、読むのはどこでも。
 - `pack_vector` / `unpack_vector`: 埋め込み（別の所で動かしたモデルのベクトル）を int8 の短い文字列にする。
-- `neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
+- `graph_algorithms.neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
 
 ### 📐 数値ベクトル：食品成分などの量を比較する
 
 食品成分の kcal・タンパク質・脂質・炭水化物は、文章の埋め込みモデルを使わず **数値ベクトルとして直接索引化**できる。
-数値ベクトルの索引・距離やグラフとの関係付けはここで扱う。QueRyuは原データ取得とCypher/SPARQLの問い合わせ実行、ONTOはグラフの加工・オントロジーの語彙やRDFの相互運用を担当する。
-既存の `neighbors` はコサイン類似度による意味ベクトル用。新しい `numeric_index` / `weighted_rms` / `numeric_search` は数値の大きさを残して比較する。
+数値ベクトルの索引と形式は `knowledgegraph`、距離計算と近傍探索は `graph_algorithms` が担当する。QueRyuは原データ取得とCypher/SPARQLの問い合わせ実行、ONTOはグラフの加工・オントロジーの語彙やRDFの相互運用を担当する。
+`graph_algorithms.neighbors` はコサイン類似度によるベクトル用。`knowledgegraph.numeric_index` と `graph_algorithms.weighted_rms` / `numeric_search` は数値の大きさを残して比較する。
 正規化コサインだけでは 100 kcal と 200 kcal の違いが消えてしまうため、食品の量の比較にはこちらを使う。
 
 ```python
+from ontolib import graph_algorithms, knowledgegraph
+
 index = knowledgegraph.numeric_index(
     {'mext:01088': [156, 2.5, 0.3, 37.1], 'mext:01110': [358, 6, 1, 78]},
     dimensions=['kcal', 'protein_g', 'fat_g', 'carbohydrate_g'],
     source_sha256='a' * 64,  # サンプル。実際には検証済み原本SHAを渡す。
 )
-hits = knowledgegraph.numeric_search(
+hits = graph_algorithms.numeric_search(
     index, [156, 2.5, 0.3, 37.1], k=1, exclude=['mext:01088'],
     weights=[1, 1, 1, 1], scales=[100, 10, 10, 25],
     expected_source_sha256='a' * 64,
@@ -105,8 +107,8 @@ hits = knowledgegraph.numeric_search(
 
 ## 共通グラフアルゴリズム（標準ライブラリ）
 
-`ontolib.graph_algorithms` は既存 `onto.Graph` を入力にする読み取り専用の
-グラフ演算です。BFS は既存 `Graph.traverse`、循環・トポロジカル順序は既存
+`ontolib.graph_algorithms` は既存 `onto.Graph` とノードのベクトルを対象とする読み取り専用の
+グラフ・類似度演算です。索引の構築・直列化は `knowledgegraph` に残し、演算の旧入口は設けません。BFS は既存 `Graph.traverse`、循環・トポロジカル順序は既存
 `knowledgegraph` / `dependency_order` を利用し、別のグラフ形式を増やしません。
 分析の分野別解釈は TopOntoLogy、分類・意味は TaxOntOy、論理的な根拠は OnTautoLogy、
 DB・Cypher/SPARQL は QueRyu の責務です。
@@ -231,7 +233,7 @@ Neo4j GDS / NetworkX の同名 API との互換性や全手法の網羅を意味
 | 連結性 | WCC, SCC |
 | 耐障害性 | Bridges, Articulation Points, Dominators, 大域最小カット |
 | 閉路・密集性 | Cycle Basis, Directed Cycle, Triangle, Clique, K-Core |
-| 類似度 | Node Similarity, SimRank, top-k, `knowledgegraph.neighbors`（ベクトル KNN） |
+| 類似度 | Node Similarity, SimRank, top-k, `graph_algorithms.neighbors`（ベクトル KNN） |
 | 集団検出 | Louvain, LPA, SLPA, Modularity |
 | 最適化 | MST, Maximum Flow, Minimum Cost Maximum Flow, Matching, Steiner |
 | 階層構造 | DAG Inventory, LCA, Common Ancestors, Tree Partitions |
@@ -245,7 +247,7 @@ Neo4j GDS / NetworkX の同名 API との互換性や全手法の網羅を意味
 ハッシュ一致を同型の証明と扱いません。`fast_random_projection` は乱数射影・
 隣接平均・正規化和を使う小規模の FastRP 参照実装です。ノード属性や次数補正、
 学習は含まず、Neo4j の値との一致は未検証です。ベクトル KNN は既存の
-`knowledgegraph.neighbors` を再利用します。
+`graph_algorithms.neighbors` を再利用します。
 
 参照: [NetworkX algorithms](https://networkx.org/documentation/stable/reference/algorithms/index.html) /
 [Neo4j GDS algorithms](https://neo4j.com/docs/graph-data-science/current/algorithms/) /

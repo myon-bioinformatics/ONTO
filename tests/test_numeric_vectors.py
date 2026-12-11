@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ontolib import graph_algorithms as ga
 from ontolib import knowledgegraph as kg
 
 
@@ -20,22 +21,22 @@ class NumericTests(unittest.TestCase):
         self.assertEqual(json.loads(json.dumps(self.index)), self.index)
         self.assertEqual(self.index["schema"], "kg-numeric-vectors/1")
         with self.assertRaisesRegex(ValueError, "SHA256 mismatch"):
-            kg.numeric_search(self.index, [100, 10, 2, 10], expected_source_sha256="b" * 64)
+            ga.numeric_search(self.index, [100, 10, 2, 10], expected_source_sha256="b" * 64)
 
     def test_magnitude_is_preserved(self):
-        self.assertGreater(kg.weighted_rms([100, 10, 2, 10], [200, 20, 4, 20],
+        self.assertGreater(ga.weighted_rms([100, 10, 2, 10], [200, 20, 4, 20],
                                            weights=[1] * 4, scales=[100, 10, 10, 25]), 0)
-        hits = kg.numeric_search(self.index, [100, 10, 2, 10], exclude=("a",),
+        hits = ga.numeric_search(self.index, [100, 10, 2, 10], exclude=("a",),
                                  weights=[1] * 4, scales=[100, 10, 10, 25])
         self.assertEqual([h[0] for h in hits], ["c", "d", "b"])
         self.assertEqual(hits[0][1], 0)
 
     def test_fixed_calorie_axis_can_be_ignored(self):
-        self.assertEqual(kg.weighted_rms([100, 10, 2, 10], [100, 10, 2, 10],
+        self.assertEqual(ga.weighted_rms([100, 10, 2, 10], [100, 10, 2, 10],
                                          weights=[1] * 4, scales=[100, 10, 10, 25],
                                          active=(1, 2, 3)), 0)
         with self.assertRaises(ValueError):
-            kg.weighted_rms([100, 10, 2, 10], [100, 10, 2, 10],
+            ga.weighted_rms([100, 10, 2, 10], [100, 10, 2, 10],
                             weights=[1, 0, 0, 0], scales=[100, 10, 10, 25], active=(1, 2, 3))
 
     def test_invalid_values_never_become_zero(self):
@@ -47,15 +48,15 @@ class NumericTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             kg.numeric_index({"a": [1, 2]}, dimensions=["x", "x"])
         with self.assertRaises(ValueError):
-            kg.numeric_search(self.index, [100, 10, None, 10])
+            ga.numeric_search(self.index, [100, 10, None, 10])
 
     def test_invalid_parameters_rejected(self):
         for weights, scales in (([0, 0, 0, 0], [1] * 4), ([-1, 1, 1, 1], [1] * 4),
                                 ([1] * 4, [1, 0, 1, 1]), ([1, 1], [1] * 4)):
             with self.assertRaises(ValueError):
-                kg.numeric_search(self.index, [100, 10, 2, 10], weights=weights, scales=scales)
+                ga.numeric_search(self.index, [100, 10, 2, 10], weights=weights, scales=scales)
         with self.assertRaises(ValueError):
-            kg.numeric_search(self.index, [100, 10, 2, 10], k=0)
+            ga.numeric_search(self.index, [100, 10, 2, 10], k=0)
 
 
 if __name__ == "__main__":
