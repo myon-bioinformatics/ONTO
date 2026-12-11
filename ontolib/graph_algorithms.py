@@ -38,6 +38,7 @@ __all__ = [
     "conductance",
     "core_numbers",
     "cycle_basis",
+    "dag_inventory",
     "dag_longest_paths",
     "degree_centrality",
     "degree_counts",
@@ -1753,6 +1754,26 @@ def dag_longest_paths(graph, *, predicates=None, weights=None, start=None):
             if target not in dist or candidate > dist[target]:
                 dist[target], parent[target] = candidate, source
     return _path_result(outgoing, dist, parent)
+
+def dag_inventory(graph, *, predicates=None):
+    """Read-only DAG layers and counts in graph insertion order.
+
+    A node's zero-based layer equals its longest unweighted predecessor
+    path. All nodes participate, including isolates; distinct predicate
+    triples count separately. A cyclic projection raises CycleError.
+    This reports topology, not coordinates, labels, or rendering.
+    """
+    selected = None if predicates is None else tuple(predicates)
+    distance = dag_longest_paths(graph, predicates=selected)["distance"]
+    degrees = degree_counts(graph, predicates=selected)
+    layers = [[] for _ in range(max(distance.values(), default=-1)+1)]
+    for node, depth in distance.items():
+        layers[depth].append(node)
+    return {"nodes": len(distance), "edges": sum(row["out"] for row in degrees.values()),
+            "roots": [node for node, row in degrees.items() if row["in"] == 0],
+            "leaves": [node for node, row in degrees.items() if row["out"] == 0],
+            "layers": layers, "max_depth": len(layers), "is_dag": True}
+
 
 def rooted_tree(graph, *, predicate, root=None, parent_direction="out"):
     """Validate a directed rooted tree and build a reusable structural snapshot.
