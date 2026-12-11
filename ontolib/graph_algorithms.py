@@ -1,4 +1,4 @@
-"""Dependency-free graph algorithms on the canonical typed Graph.
+"""Dependency-free graph algorithms on the canonical typed Graph and node vectors.
 
 All functions are read-only. Predicates select the projection; parallel relations
 normally collapse to one neighbour (minimum cost for shortest paths/forests).
@@ -9,14 +9,25 @@ These are small reference implementations, not Neo4j GDS compatibility APIs.
 """
 from __future__ import annotations
 
+import hashlib
 import heapq
+import json
 import math
 import random
 from collections import Counter, deque
 from itertools import combinations, count
 
 from onto import Graph, dependency_order
-from .knowledgegraph import edge_collapse_reciprocal, edge_cycle_basis, edge_directed_cycle, edge_dominators, edge_transitivity_witness, undirected_low_links
+from .knowledgegraph import (
+    _numeric_values,
+    edge_collapse_reciprocal,
+    edge_cycle_basis,
+    edge_directed_cycle,
+    edge_dominators,
+    edge_transitivity_witness,
+    undirected_low_links,
+    unpack_vector as _unpack_vector,
+)
 
 __all__ = [
     "a_star",
@@ -53,8 +64,10 @@ __all__ = [
     "eulerian_trail",
     "filtered_node_similarity",
     "floyd_warshall",
+    "fast_random_projection",
     "graph_isomorphism",
     "graph_matrices",
+    "global_minimum_cut",
     "greedy_coloring",
     "hamiltonian_path",
     "harmonic_centrality",
@@ -74,8 +87,11 @@ __all__ = [
     "maximum_k_cut",
     "minimum_cost_maximum_flow",
     "minimum_spanning_forest",
+    "multi_source_dijkstra",
     "modularity",
+    "neighbors",
     "node_similarity",
+    "numeric_search",
     "pagerank",
     "prize_collecting_steiner_tree",
     "random_walk",
@@ -94,7 +110,9 @@ __all__ = [
     "tree_partitions",
     "triangle_count",
     "weakly_connected_components",
+    "weisfeiler_lehman_hash",
     "weighted_bipartite_matching",
+    "weighted_rms",
     "yen_shortest_paths",
 ]
 
@@ -183,10 +201,15 @@ def depth_first(graph, start, *, predicates=None, direction="out"):
 
 
 def _dijkstra(adj, start):
-    _require_node(adj, start)
+    return _multi_source_dijkstra(adj, (start,))
+
+
+def _multi_source_dijkstra(adj, starts):
+    for start in starts:
+        _require_node(adj, start)
     seq = count()
-    dist, parent = {start: 0.0}, {}
-    queue = [(0.0, next(seq), start)]
+    dist, parent = dict.fromkeys(starts, 0.0), {}
+    queue = [(0.0, next(seq), start) for start in starts]
     while queue:
         cost, _, node = heapq.heappop(queue)
         if cost != dist[node]:
@@ -206,6 +229,23 @@ def dijkstra(graph, start, *, predicates=None, direction="out", weights=None):
     to a finite cost. All selected edges are validated, including unreachable ones.
     """
     return _dijkstra(_adjacency(graph, predicates, direction, weights, nonnegative=True), start)
+
+
+def multi_source_dijkstra(graph, sources, *, predicates=None, direction="out", weights=None):
+    """Distances and predecessor forest from the nearest of nonempty sources.
+
+    A single shared priority queue, not repeated Dijkstra. The sources have
+    distance zero and no predecessor. Equal costs retain the first discovery
+    in source / adjacency order. With unit costs this is multi-source BFS
+    in distance semantics; unreachable values are None.
+    """
+    if isinstance(sources, (str, bytes)):
+        raise ValueError("sources must be a collection of IDs")
+    starts = tuple(dict.fromkeys(sources))
+    if not starts:
+        raise ValueError("sources must be nonempty")
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    return _multi_source_dijkstra(adj, starts)
 
 
 def all_pairs_shortest_paths(graph, *, predicates=None, direction="out", weights=None):
@@ -674,6 +714,48 @@ def maximum_flow(graph, source, sink, *, predicates=None, capacities):
         value += amount
     return {"value": value, "source_side": [node for node in residual if node in parent],
             "sink_side": [node for node in residual if node not in parent]}
+
+
+def global_minimum_cut(graph, *, predicates=None, capacities=None, directed=True):
+    """Exact global nontrivial edge cut via existing maximum_flow.
+
+    With unit capacities each selected triple counts once. In undirected mode
+    each triple represents an undirected edge: reciprocal and distinct predicate
+    triples add capacity. Loops cannot cross a cut. At least two nodes required.
+    Return value and both partitions, including isolates. Test both orientations
+    of a fixed pivot in the directed case; any nontrivial partition separates
+    that pivot from another vertex. Intended for small reference graphs.
+    """
+    if type(directed) is not bool or len(graph.nodes) < 2:
+        raise ValueError("expected directed bool and at least two nodes")
+    edges = _edges(graph, predicates)
+    caps = {}
+    projection = Graph()
+    for node in graph.nodes:
+        projection.add(node, graph.nodes[node]["type"])
+    for s, p, t in edges:
+        edge = (s, p, t)
+        if capacities is not None and edge not in capacities:
+            raise ValueError("missing edge capacity")
+        cap = 1 if capacities is None else capacities[edge]
+        _integer(cap, "capacity", 0)
+        if s == t:
+            continue
+        for u, v in ((s, t),) if directed else ((s, t), (t, s)):
+            key = (u, "cut", v)
+            projection.link(*key)
+            caps[key] = caps.get(key, 0) + cap
+    pivot, *others = graph.nodes
+    best = None
+    for other in others:
+        pairs = ((pivot, other), (other, pivot)) if directed else ((pivot, other),)
+        for source, sink in pairs:
+            result = maximum_flow(projection, source, sink, capacities=caps)
+            if best is None or result["value"] < best["value"]:
+                best = result
+            if best["value"] == 0:
+                return best
+    return best
 
 
 def _restore_path(predecessor, start, goal):
@@ -2468,3 +2550,146 @@ def katz_score(graph, left, right, *, attenuation=0.1, tolerance=1e-10,
             break
     return {"score": math.fsum(terms), "tail_bound": bound,
             "iterations": iteration, "converged": bound <= tolerance}
+
+
+def weisfeiler_lehman_hash(graph, *, predicates=None, iterations=3, match_types=True):
+    """Typed, directed 1-WL neighborhood fingerprint, independent of node IDs.
+
+    Preserve predicate labels and edge direction. Include initial and refined
+    color histograms; ignore non-type node properties. Identical hashes are
+    candidates, NOT proof of isomorphism: use graph_isomorphism for that.
+    This is a local SHA-256 representation, not NetworkX hash compatibility.
+    """
+    _integer(iterations, "iterations", 0)
+    if type(match_types) is not bool:
+        raise ValueError("match_types must be bool")
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, separators=(",", ":"),
+                                         ensure_ascii=True).encode("ascii")).hexdigest()
+
+    adjacency = {node: [] for node in graph.nodes}
+    for s, p, t in _edges(graph, predicates):
+        adjacency[s].append(("out", p, t))
+        adjacency[t].append(("in", p, s))
+    colors = {n: digest(["type", graph.nodes[n]["type"]] if match_types else [])
+              for n in adjacency}
+    history = [sorted(Counter(colors.values()).items())]
+    for _ in range(iterations):
+        colors = {n: digest([colors[n], sorted((d, p, colors[v])
+                                                for d, p, v in adjacency[n])])
+                  for n in adjacency}
+        history.append(sorted(Counter(colors.values()).items()))
+    return digest(["onto-wl/1", match_types, iterations, history])
+
+
+def fast_random_projection(graph, dimensions, *, predicates=None, direction="both",
+                           iteration_weights=(0.0, 1.0, 1.0), self_influence=0.0, seed=0):
+    """Small unweighted topology-only FastRP reference (normalized propagation).
+
+    Very sparse random projections (+/-1 with probability 1/6 each, else zero)
+    followed by repeated neighborhood means. Sum L2-normalized intermediate
+    vectors with the given weights and optional initial-vector contribution.
+    The common sqrt(3) projection scale cancels in normalization. Zero rows
+    stay zero on normalization, and a node without neighbors has zero later
+    rows. Fixed node IDs, seed, and parameters give deterministic results.
+    Parallel relations collapse to one neighbor, and self loops participate.
+    No property projection, degree scaling, training or GDS compatibility.
+    Use neighbors for cosine top-k over the output.
+    """
+    _integer(dimensions, "dimensions", 1)
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer")
+    if isinstance(iteration_weights, (str, bytes)):
+        raise ValueError("iteration_weights must be numeric weights")
+    coefficients = [_number(w) for w in iteration_weights]
+    self_influence = _number(self_influence)
+    if not any([self_influence, *coefficients]):
+        raise ValueError("at least one coefficient must be nonzero")
+    adj = _adjacency(graph, predicates, direction)
+    rng = random.Random(seed)
+    previous = {n: [float((1, -1, 0, 0, 0, 0)[rng.randrange(6)])
+                    for _ in range(dimensions)] for n in sorted(adj)}
+    result = {n: [0.0] * dimensions for n in adj}
+
+    def accumulate(rows, weight):
+        if not weight:
+            return
+        for n, row in rows.items():
+            norm = math.hypot(*row)
+            if norm:
+                result[n] = [_add(a, weight * (b / norm))
+                             for a, b in zip(result[n], row)]
+
+    accumulate(previous, self_influence)
+    for coefficient in coefficients:
+        previous = {
+            n: [math.fsum(previous[v][i] for v in sorted(neighbors)) / len(neighbors)
+                for i in range(dimensions)] if neighbors else [0.0] * dimensions
+            for n, neighbors in adj.items()
+        }
+        accumulate(previous, coefficient)
+    return result
+
+
+def neighbors(vectors, *, k=5, floor=0.0):
+    """🧭 Each vector's ``k`` nearest others by cosine (id → [(id, score)], best first, ties by id; none under ``floor``).
+    The vectors are a host's embeddings (packed or as floats), all of one length; a graph keeps the table, so a reader
+    walks to what is near without the model."""
+    unit = {}
+    for key, vector in vectors.items():
+        values = _unpack_vector(vector) if isinstance(vector, str) else list(vector)
+        norm = math.sqrt(sum(x * x for x in values)) or 1.0
+        unit[key] = [x / norm for x in values]
+    if len({len(v) for v in unit.values()}) > 1:
+        raise ValueError("neighbors needs vectors of one length")
+    table = {}
+    for key, mine in unit.items():
+        scored = ((other, sum(a * b for a, b in zip(mine, theirs))) for other, theirs in unit.items() if other != key)
+        table[key] = sorted(((o, round(s, 4)) for o, s in scored if s >= floor), key=lambda os: (-os[1], os[0]))[:k]
+    return table
+
+
+def weighted_rms(a, b, *, weights, scales, active=None):
+    """Distance in original units; unlike cosine, proportional quantities differ."""
+    a = _numeric_values(a)
+    b = _numeric_values(b, length=len(a))
+    if len(weights) != len(a) or len(scales) != len(a):
+        raise ValueError("weights and scales must match numeric dimensions")
+    w = _numeric_values(weights, length=len(a))
+    s = _numeric_values(scales, length=len(a))
+    if any(v < 0 for v in w) or any(v <= 0 for v in s):
+        raise ValueError("weights must be nonnegative and scales positive")
+    if active is None:
+        active = tuple(range(len(a)))
+    active = tuple(active)
+    if not active or len(set(active)) != len(active) or any(
+        isinstance(i, bool) or not isinstance(i, int) or i not in range(len(a)) for i in active
+    ):
+        raise ValueError("active dimensions must be unique valid integer indices")
+    total = math.fsum(w[i] for i in active)
+    if total <= 0:
+        raise ValueError("at least one active weight must be positive")
+    score = math.sqrt(math.fsum(w[i] * ((a[i] - b[i]) / s[i]) ** 2 for i in active) / total)
+    if not math.isfinite(score):
+        raise ValueError("nonfinite numeric distance")
+    return score
+
+
+def numeric_search(index, query, *, k=5, weights=None, scales=None, active=None,
+                   exclude=(), expected_source_sha256=None):
+    """Exact nearest numeric vectors; increasing RMS distance, stable id ties."""
+    if not isinstance(index, dict) or index.get("schema") != "kg-numeric-vectors/1":
+        raise ValueError("unsupported numeric vector index schema")
+    if expected_source_sha256 is not None and index.get("source_sha256") != expected_source_sha256:
+        raise ValueError("numeric vector index source SHA256 mismatch")
+    if not isinstance(k, int) or isinstance(k, bool) or k < 1:
+        raise ValueError("k must be a positive integer")
+    dimensions = len(index["dimensions"])
+    query = _numeric_values(query, length=dimensions)
+    weights = [1.0] * dimensions if weights is None else weights
+    scales = [1.0] * dimensions if scales is None else scales
+    excluded = set(exclude)
+    scored = ((weighted_rms(query, vector, weights=weights, scales=scales, active=active), key)
+              for key, vector in index["docs"].items() if key not in excluded)
+    return [(key, score) for score, key in heapq.nsmallest(k, scored)]

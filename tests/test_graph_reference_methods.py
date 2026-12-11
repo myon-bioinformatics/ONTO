@@ -681,5 +681,118 @@ class OccurrenceGraphTests(unittest.TestCase):
         self.assertIsNone(kg.edge_transitivity_witness([("a", "r", "b"), ("b", "r", "a")]))
 
 
+class GraphAnalysisCoverageTests(unittest.TestCase):
+    def test_multi_source_distances_and_forest(self):
+        g = graph("abcdef", [("a", "c"), ("b", "c"), ("c", "d"), ("d", "e")])
+        weights = dict(zip(g.edges, [5, 0, 2, 0]))
+        before = (list(g.nodes), list(g.edges))
+        result = ga.multi_source_dijkstra(g, ["a", "b", "a"], weights=weights)
+        self.assertEqual(result["distance"], dict(zip("abcdef", [0, 0, 0, 2, 2, None])))
+        self.assertEqual(result["predecessor"], dict(zip("abcdef", [None, None, "b", "c", "d", None])))
+        for direction in ("out", "in", "both"):
+            result = ga.multi_source_dijkstra(g, ["a", "e"], weights=weights, direction=direction)
+            single = [ga.dijkstra(g, n, weights=weights, direction=direction)["distance"]
+                      for n in ("a", "e")]
+            for node in g.nodes:
+                candidates = [row[node] for row in single if row[node] is not None]
+                self.assertEqual(result["distance"][node], min(candidates, default=None))
+        self.assertEqual(ga.multi_source_dijkstra(g, ["a"]), ga.dijkstra(g, "a"))
+        for invalid in ([], "a", ["missing"]):
+            with self.assertRaises(ValueError):
+                ga.multi_source_dijkstra(g, invalid)
+        with self.assertRaises(ValueError):
+            ga.multi_source_dijkstra(g, ["a"], weights={**weights, g.edges[0]: -1})
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
+    def test_global_cut_against_all_partitions(self):
+        rng = random.Random(21)
+        nodes = list("abcd")
+        for _ in range(20):
+            g = graph(nodes, [(s, t) for s in nodes for t in nodes if rng.random() < .45])
+            g.link("a", "extra", "b")
+            capacities = {e: rng.randrange(4) for e in g.edges}
+            original = list(g.edges)
+            for directed in (True, False):
+                for predicates in (None, ["r"]):
+                    selected = [e for e in g.edges if predicates is None or e[1] in predicates]
+
+                    def cost(side):
+                        return sum(capacities[s, p, t] for s, p, t in selected
+                                   if (s in side and t not in side)
+                                   or (not directed and s not in side and t in side))
+
+                    expected = min(cost(set(side)) for k in range(1, len(nodes))
+                                   for side in combinations(nodes, k))
+                    result = ga.global_minimum_cut(g, capacities=capacities, directed=directed,
+                                                  predicates=predicates)
+                    a, b = set(result["source_side"]), set(result["sink_side"])
+                    self.assertEqual(result["value"], expected)
+                    self.assertEqual(cost(a), expected)
+                    self.assertTrue(a and b)
+                    self.assertEqual(a | b, set(nodes))
+                    self.assertFalse(a & b)
+            self.assertEqual(g.edges, original)
+        self.assertEqual(ga.global_minimum_cut(graph("ab", []))["value"], 0)
+        with self.assertRaises(ValueError):
+            ga.global_minimum_cut(graph("a", []))
+        with self.assertRaises(ValueError):
+            ga.global_minimum_cut(graph("ab", [("a", "b")]), capacities={("a", "r", "b"): -1})
+
+    def test_wl_renaming_projection_and_known_collision(self):
+        g = graph("abc", [("a", "b"), ("b", "c")], {"a": "Start"})
+        renamed = graph("zyx", [("y", "z"), ("x", "y")], {"x": "Start"})
+        self.assertEqual(ga.weisfeiler_lehman_hash(g), ga.weisfeiler_lehman_hash(renamed))
+        reversed_graph = graph("abc", [("b", "a"), ("c", "b")], {"a": "Start"})
+        self.assertNotEqual(ga.weisfeiler_lehman_hash(g), ga.weisfeiler_lehman_hash(reversed_graph))
+        g.link("a", "extra", "c")
+        self.assertEqual(ga.weisfeiler_lehman_hash(g, predicates=["r"]),
+                         ga.weisfeiler_lehman_hash(renamed))
+        self.assertNotEqual(ga.weisfeiler_lehman_hash(g), ga.weisfeiler_lehman_hash(renamed))
+        ring = graph("abcdef", list(zip("abcdef", "bcdefa")))
+        triangles = graph("abcdef", list(zip("abcdef", "bcaefd")))
+        self.assertEqual(ga.weisfeiler_lehman_hash(ring), ga.weisfeiler_lehman_hash(triangles))
+        with self.assertRaises(ValueError):
+            ga.weisfeiler_lehman_hash(g, iterations=-1)
+
+    def test_fastrp_neighborhood_means_and_existing_knn(self):
+        g = graph("abcz", [("a", "b"), ("b", "c")])
+        original = list(g.edges)
+        seed, dimensions = 9, 32
+        initial = ga.fast_random_projection(g, dimensions, seed=seed, direction="out",
+                                           iteration_weights=(), self_influence=1)
+        one = ga.fast_random_projection(g, dimensions, seed=seed, direction="out",
+                                       iteration_weights=(1,))
+        two = ga.fast_random_projection(g, dimensions, seed=seed, direction="out",
+                                       iteration_weights=(0, 1))
+        for actual, expected in ((one["a"], initial["b"]), (one["b"], initial["c"]),
+                                 (two["a"], initial["c"])):
+            for a, b in zip(actual, expected):
+                self.assertAlmostEqual(a, b)
+        self.assertEqual(one["z"], [0.0]*dimensions)
+        self.assertEqual(two["b"], [0.0]*dimensions)
+        twin = graph("zcba", [("b", "c"), ("a", "b")])
+        self.assertEqual(one, ga.fast_random_projection(twin, dimensions, seed=seed,
+                                                        direction="out", iteration_weights=(1,)))
+        g.link("a", "r", "c")
+        averaged = ga.fast_random_projection(g, dimensions, seed=seed, direction="out",
+                                            iteration_weights=(1,))
+        # Independent seeded raw projection oracle for the two-neighbor mean.
+        rng = random.Random(seed)
+        raw = {n: [1.0 if (v := rng.randrange(6)) == 0 else -1.0 if v == 1 else 0.0
+                   for _ in range(dimensions)] for n in sorted(g.nodes)}
+        vector = [(a + b)/2 for a, b in zip(raw["b"], raw["c"])]
+        norm = math.sqrt(sum(v*v for v in vector))
+        for a, b in zip(averaged["a"], vector):
+            self.assertAlmostEqual(a, b/norm if norm else 0.0)
+        self.assertEqual(set(ga.neighbors(one, k=2)), set(g.nodes))
+        self.assertEqual(g.edges[:-1], original)
+        for kwargs in ({"iteration_weights": ()}, {"iteration_weights": (float("nan"),)},
+                       {"seed": True}):
+            with self.assertRaises(ValueError):
+                ga.fast_random_projection(g, dimensions, **kwargs)
+        with self.assertRaises(ValueError):
+            ga.fast_random_projection(g, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
