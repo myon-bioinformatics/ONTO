@@ -1,10 +1,9 @@
 """Reference algorithms: independent small oracles, edge cases and read-only inputs."""
 from __future__ import annotations
 
-import math
-import random
-import unittest
+import math, random, subprocess, sys, unittest
 from itertools import combinations
+from pathlib import Path
 
 from ontolib import graph_algorithms as ga
 from ontolib import knowledgegraph as kg
@@ -580,16 +579,16 @@ class OccurrenceGraphTests(unittest.TestCase):
     def test_occurrences_parallel_loop_and_directed_witness(self):
         edges = [("a", "r", "b"), ("a", "r", "b"), ("b", "r", "a"), ("a", "r", "a"),
                  ("c", "r", "d")]
-        basis = kg.edge_cycle_basis(edges)
+        basis = ga.edge_cycle_basis(edges)
         self.assertEqual(basis["counts"], {"nodes": 4, "edges": 5, "components": 2})
         self.assertEqual(basis["independent_cycles"], 3)
         self.assertEqual(len(basis["cycles"]), 3)
         masks = {sum(1 << i for i in cycle) for cycle in basis["cycles"]}
         self.assertEqual(len(masks), 3)
-        self.assertEqual(kg.edge_directed_cycle(edges), [3])
-        self.assertIsNone(kg.edge_directed_cycle(edges[:2]))
-        self.assertEqual(kg.edge_directed_cycle(edges[:3], keys=[3, 1, 2]), [1, 2])
-        self.assertEqual(kg.edge_articulation_points(edges), [])
+        self.assertEqual(ga.edge_directed_cycle(edges), [3])
+        self.assertIsNone(ga.edge_directed_cycle(edges[:2]))
+        self.assertEqual(ga.edge_directed_cycle(edges[:3], keys=[3, 1, 2]), [1, 2])
+        self.assertEqual(ga.edge_articulation_points(edges), [])
         g = graph("abcd", [("a", "b"), ("b", "a"), ("a", "a"), ("c", "d")])
         self.assertEqual(ga.cycle_basis(g)["independent_cycles"], 2)
         self.assertEqual(ga.directed_cycle(g), [("a", "r", "a")])
@@ -617,7 +616,7 @@ class OccurrenceGraphTests(unittest.TestCase):
                             reachable.add(t)
                             stack.append(t)
                 self.assertEqual(result["dominated"].get(skip, []), sorted(base-reachable))
-            self.assertEqual(kg.edge_articulation_points(g.edges, nodes=nodes),
+            self.assertEqual(ga.edge_articulation_points(g.edges, nodes=nodes),
                              sorted(ga.articulation_points(g)))
         g = graph(["a", "b", "c", "d", "z"],
                   [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d")])
@@ -626,25 +625,25 @@ class OccurrenceGraphTests(unittest.TestCase):
         self.assertEqual(ga.immediate_dominators(g, ["d"], direction="in")["immediate_dominators"],
                          {"d": None, "b": "d", "c": "d", "a": "d"})
         chain = [(str(i), "r", str(i+1)) for i in range(1200)]
-        deep = kg.edge_dominators(chain, ["0"])
+        deep = ga.edge_dominators(chain, ["0"])
         self.assertEqual(len(deep["dominated"]["0"]), 1201)
         self.assertEqual(deep["immediate_dominators"]["1200"], "1199")
         for invalid in ([], "a", ["missing"]):
             with self.assertRaises(ValueError):
                 ga.immediate_dominators(g, invalid)
         with self.assertRaises(ValueError):
-            kg.edge_cycle_basis([("a", "r", "b")], keys=[])
+            ga.edge_cycle_basis([("a", "r", "b")], keys=[])
         with self.assertRaises(ValueError):
-            kg.edge_directed_cycle([("a", "", "b")])
+            ga.edge_directed_cycle([("a", "", "b")])
 
 
     def test_fold_preserves_occurrence_policy_and_selected_relations(self):
         edges = [("b", "s", "a"), ("a", "s", "b"), ("b", "s", "a"),
                  ("a", "s", "b"), ("a", "s", "a"), ("b", "r", "a"),
                  ("a", "r", "b"), ("d", "s", "c")]
-        self.assertEqual(kg.edge_collapse_reciprocal(edges, {"s": "mutual"}),
+        self.assertEqual(ga.edge_collapse_reciprocal(edges, {"s": "mutual"}),
                          [6, 5, 4, 1, 3, 7])
-        self.assertEqual(kg.edge_collapse_reciprocal(edges, {"s": "undirected"},
+        self.assertEqual(ga.edge_collapse_reciprocal(edges, {"s": "undirected"},
                                                      keys=list(reversed(range(8)))),
                          [7, 6, 5, 4, 3, 1])
         g = Graph()
@@ -656,7 +655,7 @@ class OccurrenceGraphTests(unittest.TestCase):
                          [("a", "s", "a"), ("a", "s", "b"), ("d", "s", "c")])
         for invalid in ([], {"": "mutual"}, {"s": "wrong"}, {"s": []}):
             with self.assertRaises(ValueError):
-                kg.edge_collapse_reciprocal(edges, invalid)
+                ga.edge_collapse_reciprocal(edges, invalid)
         self.assertEqual(len(edges), 8)
 
     def test_missing_chord_matches_independent_pair_enumeration(self):
@@ -671,14 +670,14 @@ class OccurrenceGraphTests(unittest.TestCase):
                          and all((s, t) != (a, d) for s, _, t in edges)]
             expected = min(witnesses, key=lambda ij: (keys[ij[0]], ij[0], keys[ij[1]], ij[1]),
                            default=None)
-            self.assertEqual(kg.edge_transitivity_witness(edges, keys=keys),
+            self.assertEqual(ga.edge_transitivity_witness(edges, keys=keys),
                              None if expected is None else list(expected))
         g = graph("abc", [("a", "b"), ("b", "c")])
         self.assertEqual(ga.transitivity_witness(g), [("a", "r", "b"), ("b", "r", "c")])
         g.link("a", "other", "c")
         self.assertIsNone(ga.transitivity_witness(g))
         self.assertIsNotNone(ga.transitivity_witness(g, predicates=["r"]))
-        self.assertIsNone(kg.edge_transitivity_witness([("a", "r", "b"), ("b", "r", "a")]))
+        self.assertIsNone(ga.edge_transitivity_witness([("a", "r", "b"), ("b", "r", "a")]))
 
 
 class GraphAnalysisCoverageTests(unittest.TestCase):
@@ -792,6 +791,34 @@ class GraphAnalysisCoverageTests(unittest.TestCase):
                 ga.fast_random_projection(g, dimensions, **kwargs)
         with self.assertRaises(ValueError):
             ga.fast_random_projection(g, 0)
+
+
+class OccurrenceOwnershipTests(unittest.TestCase):
+    def test_no_old_occurrence_exports(self):
+        for name in ("edge_articulation_points", "edge_collapse_reciprocal",
+                     "edge_cycle_basis", "edge_directed_cycle", "edge_dominators",
+                     "edge_transitivity_witness"):
+            self.assertIn(name, ga.__all__)
+            self.assertFalse(hasattr(kg, name))
+
+    def test_raw_algorithms_run_from_single_file_without_package(self):
+        # -I -S excludes the installed package and checkout. The path is the
+        # actual module under test, including when the wheel is being tested.
+        script = """
+from runpy import run_path
+import sys
+api = run_path(sys.argv[1])
+edges = [("a", "r", "b"), ("a", "r", "b"), ("b", "r", "a")]
+assert api["edge_directed_cycle"](edges) is not None
+assert api["edge_cycle_basis"](edges)["cycles"]
+assert api["edge_articulation_points"](edges) == []
+assert api["edge_dominators"](edges, ["a"])["immediate_dominators"]["b"] == "a"
+assert api["edge_transitivity_witness"]([("a", "r", "b"), ("b", "r", "c")]) == [0, 1]
+assert api["edge_collapse_reciprocal"](edges, {"r": "mutual"}) == [0, 1]
+assert "onto" not in sys.modules and "ontolib" not in sys.modules
+"""
+        subprocess.run([sys.executable, "-I", "-S", "-c", script,
+                        str(Path(ga.__file__).resolve())], check=True)
 
 
 if __name__ == "__main__":

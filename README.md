@@ -161,10 +161,15 @@ Neo4j GDS を参考にした小規模参照実装であり、同一スコア・�
 
 辺出現を保持する閉路基底・最短有向閉路と複数入口の直接支配点を提供します。
 `cycle_basis` / `directed_cycle` / `immediate_dominators` は型付き Graph を使用し、
-生の同一三つ組の複数出現を保持する場合は `ontolib.knowledgegraph` の
+生の同一三つ組の複数出現を保持する場合も `ontolib.graph_algorithms` の
 `edge_cycle_basis` / `edge_directed_cycle` / `edge_dominators` を使います。
 閉路は元の辺位置を返し、証拠メタデータの並べ替えキーは呼び出し側が指定できます。
 関節点の低リンク演算は両入力境界で同じ実装を使用します。
+辺出現単位の6 API（`edge_cycle_basis`、`edge_directed_cycle`、`edge_dominators`、
+`edge_articulation_points`、`edge_collapse_reciprocal`、`edge_transitivity_witness`）は
+`graph_algorithms.py` 単独の標準ライブラリ実行でも利用できます。型付き Graph の構築・
+依存順序・ベクトル形式に必要な提供元は対応する関数から遅延 import します。
+旧 `knowledgegraph` の演算入口は廃止し、辺の多重出現を失う Graph への変換は行いません。
 支配点は選択した入口からの到達可能性に対する構造的な性質で、論理的真偽の証明ではありません。
 
 相互辺の畳み込みは `collapse_reciprocal` / `edge_collapse_reciprocal`、
