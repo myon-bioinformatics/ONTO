@@ -6,6 +6,7 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 
+from ontolib import graph_algorithms as ga
 from ontolib import knowledgegraph as kg
 from ontolib import ontology
 
@@ -266,16 +267,16 @@ class RelationCyclesTests(unittest.TestCase):
         relations = [{"kind": "derived_from", "source": "a:x", "target": "a:y", "lock": "a:r"},
                      {"kind": "derived_from", "source": "a:y", "target": "a:x", "lock": "a:r"},
                      {"kind": "derived_from", "source": "b:p", "target": "b:q", "lock": "b:r"}]
-        self.assertEqual(kg.relation_cycles(relations), [["a:x", "a:y", "a:x"]])
+        self.assertEqual(ga.relation_cycles(relations), [["a:x", "a:y", "a:x"]])
 
     def test_empty_and_a_chain_have_no_cycle(self):
-        self.assertEqual(kg.relation_cycles([]), [])
-        self.assertEqual(kg.relation_cycles([edge("a", "b"), edge("b", "c")]), [])
+        self.assertEqual(ga.relation_cycles([]), [])
+        self.assertEqual(ga.relation_cycles([edge("a", "b"), edge("b", "c")]), [])
 
     def test_self_loop_and_limit(self):
-        self.assertEqual(kg.relation_cycles([edge("x", "x")]), [["x", "x"]])
+        self.assertEqual(ga.relation_cycles([edge("x", "x")]), [["x", "x"]])
         pairs = [edge(a, b) for a, b in ("ab", "ba", "cd", "dc", "ef", "fe")]
-        found = kg.relation_cycles(pairs, limit=2)
+        found = ga.relation_cycles(pairs, limit=2)
         self.assertEqual(len(found), 2)
         self.assertTrue(all(c[0] == c[-1] for c in found))
 

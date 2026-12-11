@@ -6,6 +6,9 @@
     "source": "ontolib/knowledgegraph.py"
   },
   {
+    "source": "ontolib/graph_algorithms.py"
+  },
+  {
     "source": "onto.py",
     "cli": [
       [

@@ -11,7 +11,7 @@
       "items": [
         "🕸 オントロジー",
         "📚 オントロジーの索引",
-        "🐍 ontolib/ontology.py · ontolib/knowledgegraph.py · onto.py"
+        "🐍 ontolib/ontology.py · ontolib/knowledgegraph.py · ontolib/graph_algorithms.py · onto.py"
       ]
     },
     {
@@ -108,12 +108,12 @@
                 },
                 {
                   "type": "card",
-                  "title": "🕸 グラフ描画（QueRyu）",
-                  "text": "汎用グラフ描画・順序・循環はQueRyuの正本を利用します。",
+                  "title": "🕸 グラフ描画・演算（ONTO）",
+                  "text": "辞書形式の描画はknowledgegraph、順序・循環はgraph_algorithmsの正本を利用します。",
                   "blocks": [
                     {
                       "type": "output",
-                      "text": "from ontolib import knowledgegraph\nknowledgegraph.graph_mermaid(graph, focus='A')\nknowledgegraph.topological_order(graph['edges'])\nknowledgegraph.relation_cycles(graph['edges'])"
+                      "text": "from ontolib import graph_algorithms, knowledgegraph\nknowledgegraph.graph_mermaid(graph, focus='A')\ngraph_algorithms.topological_order(graph['edges'])\ngraph_algorithms.relation_cycles(graph['edges'])"
                     }
                   ]
                 },

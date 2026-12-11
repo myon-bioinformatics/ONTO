@@ -1,6 +1,5 @@
 """Run with an installed copy of onto-shared, from any checkout."""
-from ontolib import knowledgegraph
-from ontolib import ontology
+from ontolib import graph_algorithms, knowledgegraph, ontology
 
 # The consumer defines its vocabulary and stable IDs. Edges point from parent to child.
 vocabulary = {"narrower": (["Category"], "Category")}
@@ -13,7 +12,7 @@ graph = {
 }
 
 assert ontology.violations(graph, vocabulary) == []
-assert knowledgegraph.relation_cycles(graph["edges"]) == []
+assert graph_algorithms.relation_cycles(graph["edges"]) == []
 diagram = knowledgegraph.graph_mermaid(graph, focus="A")
 assert diagram.count(' -->|"narrower"| ') == 2
 print(diagram, end="")
