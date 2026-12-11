@@ -797,7 +797,7 @@ class OccurrenceOwnershipTests(unittest.TestCase):
     def test_no_old_occurrence_exports(self):
         for name in ("edge_articulation_points", "edge_collapse_reciprocal",
                      "edge_cycle_basis", "edge_directed_cycle", "edge_dominators",
-                     "edge_transitivity_witness"):
+                     "edge_transitivity_witness", "relation_cycles", "topological_order"):
             self.assertIn(name, ga.__all__)
             self.assertFalse(hasattr(kg, name))
 
@@ -815,6 +815,13 @@ assert api["edge_articulation_points"](edges) == []
 assert api["edge_dominators"](edges, ["a"])["immediate_dominators"]["b"] == "a"
 assert api["edge_transitivity_witness"]([("a", "r", "b"), ("b", "r", "c")]) == [0, 1]
 assert api["edge_collapse_reciprocal"](edges, {"r": "mutual"}) == [0, 1]
+rows = [{"source": "b", "target": "c"}, {"source": "a", "target": "c"}]
+assert api["topological_order"](rows) == {"order": ["a", "b", "c"], "cycle": None}
+assert api["relation_cycles"](rows) == []
+cyclic = [{"source": "a", "target": "b"}, {"source": "b", "target": "a"}]
+assert api["relation_cycles"](cyclic) == [["a", "b", "a"]]
+assert api["topological_order"](cyclic)["order"] == []
+assert api["topological_order"](cyclic)["cycle"][0] == api["topological_order"](cyclic)["cycle"][-1]
 assert "onto" not in sys.modules and "ontolib" not in sys.modules
 """
         subprocess.run([sys.executable, "-I", "-S", "-c", script,

@@ -64,4 +64,4 @@ flowchart LR
 
 ## 実装用データ
 
-[匿名化した知識グラフ](../examples/procedure-guide/housing-contract.json)から `python -S examples/procedure-guide/build_guide.py examples/procedure-guide/housing-contract.json` でMarkdownを生成できます。語彙と関係を `ontology.violations` で検証し、`knowledgegraph.topological_order` で作業順を調べます。個人情報の公開を防ぐ保証はこの検証とは別です。公開前の人手による確認を省略しないでください。
+[匿名化した知識グラフ](../examples/procedure-guide/housing-contract.json)から `python -S examples/procedure-guide/build_guide.py examples/procedure-guide/housing-contract.json` でMarkdownを生成できます。語彙と関係を `ontology.violations` で検証し、`graph_algorithms.topological_order` で作業順を調べます。個人情報の公開を防ぐ保証はこの検証とは別です。公開前の人手による確認を省略しないでください。

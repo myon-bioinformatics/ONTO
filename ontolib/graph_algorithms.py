@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib, heapq, json, math, random
 from collections import Counter, deque
+from graphlib import CycleError, TopologicalSorter
 from itertools import combinations, count
 
 # Raw edge-occurrence algorithms need only the standard library. Typed graph
@@ -90,12 +91,14 @@ __all__ = [
     "pagerank",
     "prize_collecting_steiner_tree",
     "random_walk",
+    "relation_cycles",
     "rooted_tree",
     "same_community",
     "simrank",
     "speaker_listener_label_propagation",
     "strongly_connected_components",
     "subgraph_isomorphism",
+    "topological_order",
     "transitive_closure",
     "transitive_reduction",
     "transitivity_witness",
@@ -110,6 +113,57 @@ __all__ = [
     "weighted_rms",
     "yen_shortest_paths",
 ]
+
+
+# Dictionary-edge algorithms preserve the existing witness and deterministic ordering contracts.
+def relation_cycles(edges, *, limit=5):
+    """Representative cycles, reported and never fatal: a graph with guesses and refutations need not be a DAG."""
+    out = {}
+    for edge in edges:
+        out.setdefault(edge["source"], []).append(edge["target"])
+    colour, found = {}, []
+    for start in sorted(out):
+        if colour.get(start):
+            continue
+        stack, path = [(start, iter(sorted(out[start])))], [start]
+        colour[start] = 1
+        while stack and len(found) < limit:
+            node, children = stack[-1]
+            child = next(children, None)
+            if child is None:
+                colour[node] = 2
+                stack.pop()
+                path.pop()
+            elif colour.get(child) == 1:
+                found.append(path[path.index(child):] + [child])
+            elif not colour.get(child):
+                colour[child] = 1
+                path.append(child)
+                stack.append((child, iter(sorted(out.get(child, ())))))
+    return found
+
+def topological_order(edges):
+    """Order nodes so each edge's source comes before its target.
+
+    On success ``cycle`` is None and ``order`` lists every node that appears as a source or target; on a
+    cycle, ``order`` is empty and ``cycle`` is the node list (first node repeated at the end). Ask the core
+    ``order`` instead when the acyclic remainder should still be ordered.
+    """
+    predecessors = {}
+    for edge in edges:
+        predecessors.setdefault(edge["source"], set())
+        predecessors.setdefault(edge["target"], set()).add(edge["source"])
+    sorter = TopologicalSorter({key: sorted(values) for key, values in predecessors.items()})
+    try:
+        sorter.prepare()
+    except CycleError as error:
+        return {"order": [], "cycle": list(error.args[1])}
+    ordered = []
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        ordered.extend(ready)
+        sorter.done(*ready)
+    return {"order": ordered, "cycle": None}
 
 
 # Occurrence-preserving algorithms accept ordered triples, not Graph's deduplicated edges.

@@ -8,8 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from ontolib import knowledgegraph
-from ontolib import ontology
+from ontolib import graph_algorithms, knowledgegraph, ontology
 
 ALLOWED = {"reported-done", "done", "reported-approved", "done-receipt-unverified", "unverified"}
 SENSITIVE_KEYS = {"address", "email", "phone", "full_name", "bank_account", "raw_message", "line_id"}
@@ -30,7 +29,7 @@ def render(data):
     if any(task.get("status") not in ALLOWED for task in tasks.values()):
         raise ValueError("Unknown task state")
     dependencies = [e for e in data["edges"] if e["relation"] == "precedes"]
-    order = knowledgegraph.topological_order(dependencies)
+    order = graph_algorithms.topological_order(dependencies)
     if order["cycle"]:
         raise ValueError("Circular task dependencies")
     if set(order["order"]) != set(tasks):

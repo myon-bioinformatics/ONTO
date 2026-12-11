@@ -109,7 +109,7 @@ hits = graph_algorithms.numeric_search(
 
 `ontolib.graph_algorithms` は既存 `onto.Graph` とノードのベクトルを対象とする読み取り専用の
 グラフ・類似度演算です。索引の構築・直列化は `knowledgegraph` に残し、演算の旧入口は設けません。BFS は既存 `Graph.traverse`、循環・トポロジカル順序は既存
-`knowledgegraph` / `dependency_order` を利用し、別のグラフ形式を増やしません。
+`graph_algorithms.relation_cycles` / `graph_algorithms.topological_order` と既存の `dependency_order` を利用し、別のグラフ形式を増やしません。辞書形式の辺の循環・順序演算も単独の標準ライブラリ API として提供し、旧 knowledgegraph の入口を廃止します。
 分析の分野別解釈は TopOntoLogy、分類・意味は TaxOntOy、論理的な根拠は OnTautoLogy、
 DB・Cypher/SPARQL は QueRyu の責務です。
 
@@ -409,7 +409,7 @@ JSON のノード・有向関係へ移す際の情報保持を Lean で証明し
 
 [ONTO の利用ガイド](https://myon-bioinformatics.github.io/ONTO/)（🎞 GIF デモ / 🧩 機能一覧）は、データだけの `docs/guide.page.json` を親の `reusable-pages-static.yml` が固定版の PySaiyanWeBoo で描きます。
 
-![ontolib/knowledgegraph.py で分類を Mermaid の図にし、順序と循環を出す](docs/assets/graphs.gif)
+![knowledgegraph の Mermaid 描画と graph_algorithms の順序・循環検査](docs/assets/graphs.gif)
 
 GIF は BrowserTestKit の `evidence_gif.py` で撮りました（受領票 [`docs/assets/graphs.json`](docs/assets/graphs.json)）。
 

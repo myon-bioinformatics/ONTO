@@ -5,8 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from ontolib import ontology
-from ontolib import knowledgegraph
+from ontolib import graph_algorithms, ontology
 
 DATA = Path(__file__).with_name("case.json")
 
@@ -20,7 +19,7 @@ def build(data):
     findings = ontology.violations(graph, vocabulary)
     if findings:
         raise ValueError(findings)
-    if knowledgegraph.relation_cycles(graph["edges"]):
+    if graph_algorithms.relation_cycles(graph["edges"]):
         raise ValueError("Unexpected relation cycle")
     labels = {node["id"]: node["label"] for node in data["nodes"]}
     items = [f"- {node['type']}: {node['label']}" for node in data["nodes"]]

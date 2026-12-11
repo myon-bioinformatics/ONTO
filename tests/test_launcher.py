@@ -85,7 +85,7 @@ class Launcher(unittest.TestCase):
                 "for edge in graph['edges']:\n"
                 "    typed.link(edge['source'], edge['relation'], edge['target'])\n"
                 "typed.validate()\n"
-                "print(json.dumps({'order': knowledgegraph.topological_order(graph['edges']),\n"
+                "print(json.dumps({'order': graph_algorithms.topological_order(graph['edges']),\n"
                 "    'violations': ontology.violations(graph, {'next': (('Step',), 'Step')}),\n"
                 "    'reachable': typed.traverse('before'),\n"
                 "    'distance': graph_algorithms.dijkstra(typed, 'before')['distance']['after']}))\n"
