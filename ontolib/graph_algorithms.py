@@ -479,26 +479,24 @@ def _occurrence_adjacency(edges):
     )
 
 
-def _reverse_postorder(start, outward):
-    seen = {start}
-    frames = {start: iter(outward.get(start, ()))}
-    active = [start]
-    post = []
-    while True:
-        if not active:
-            break
-        node = active[-1]
-        advanced = False
-        for child in frames[node]:
-            if child in seen:
-                continue
-            seen.add(child)
-            frames[child] = iter(outward.get(child, ()))
-            active.append(child)
-            advanced = True
-            break
-        if not advanced:
-            post.append(active.pop())
+def _reverse_postorder(starts, outward):
+    """Iterative DFS forest in reverse finish order, preserving neighbor order."""
+    seen, post = set(), []
+    for start in starts:
+        if start in seen:
+            continue
+        seen.add(start)
+        stack = [(start, iter(outward.get(start, ())))]
+        while stack:
+            node, children = stack[-1]
+            for child in children:
+                if child not in seen:
+                    seen.add(child)
+                    stack.append((child, iter(outward.get(child, ()))))
+                    break
+            else:
+                post.append(node)
+                stack.pop()
     post.reverse()
     return post
 
@@ -519,7 +517,7 @@ def _immediate_dominators(roots, edges):
     outward[super_root] = list(roots)
     for root in roots:
         inward[root] = [super_root, *inward.get(root, ())]
-    order = _reverse_postorder(super_root, outward)
+    order = _reverse_postorder((super_root,), outward)
     index = {node: position for position, node in enumerate(order)}
     idom = {super_root: super_root}
     changed = True
@@ -830,24 +828,9 @@ def strongly_connected_components(graph, *, predicates=None):
     for s in adj:
         for t in adj[s]:
             reverse[t].append(s)
-    seen, finished = set(), []
-    for start in adj:
-        if start in seen:
-            continue
-        seen.add(start)
-        stack = [(start, iter(adj[start]))]
-        while stack:
-            node, children = stack[-1]
-            child = next(children, None)
-            if child is None:
-                finished.append(node)
-                stack.pop()
-            elif child not in seen:
-                seen.add(child)
-                stack.append((child, iter(adj[child])))
     seen, result = set(), []
     order = {node: i for i, node in enumerate(adj)}
-    for start in reversed(finished):
+    for start in _reverse_postorder(adj, adj):
         if start in seen:
             continue
         seen.add(start)

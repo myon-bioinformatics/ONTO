@@ -69,6 +69,16 @@ class GraphAlgorithmsTest(unittest.TestCase):
         g = graph(nodes, [(a, "r", b) for a, b in zip(nodes, nodes[1:] + nodes[:1])])
         self.assertEqual(ga.strongly_connected_components(g), [nodes])
 
+    def test_scc_forest_preserves_components_and_insertion_order(self):
+        g = graph("fecdba", [("a", "r", "b"), ("b", "r", "a"),
+                            ("b", "r", "c"), ("c", "r", "d"),
+                            ("d", "r", "c"), ("e", "r", "e")])
+        before = (list(g.nodes), list(g.edges))
+        self.assertEqual(ga.strongly_connected_components(g),
+                         [["f"], ["e"], ["c", "d"], ["b", "a"]])
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+        self.assertEqual(ga.strongly_connected_components(graph([], [])), [])
+
     def test_centralities(self):
         g = graph("abcd", [("a", "r", "b"), ("b", "r", "c")])
         self.assertEqual(ga.betweenness_centrality(g, direction="both"),
