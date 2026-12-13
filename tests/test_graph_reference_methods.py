@@ -218,6 +218,33 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         self.assertEqual(ga.graph_isomorphism(empty, empty), {})
         self.assertEqual(ga.graph_isomorphism(small, small, max_states=1), {"a": "a"})
 
+    def test_full_match_prunes_impossible_relation_signatures_before_search(self):
+        # Equal node counts but different selected labelled-edge counts.
+        p = graph("abcd", [])
+        q = graph("wxyz", [("w", "x")])
+        self.assertIsNone(ga.graph_isomorphism(p, q, max_states=1))
+        self.assertIsNone(ga.graph_isomorphism(q, p, max_states=1))
+
+        # Equal relation counts, but different per-node directed signatures.
+        p = graph("abcd", [("a", "b"), ("c", "d")])
+        q = graph("wxyz", [("w", "x"), ("w", "y")])
+        self.assertIsNone(ga.graph_isomorphism(p, q, max_states=1))
+        self.assertIsNone(ga.graph_isomorphism(q, p, max_states=1))
+
+        # Preserve parallel predicates, self-loops, types and projections.
+        p.link("a", "extra", "b")
+        q = graph("wxyz", [("w", "x"), ("y", "z")])
+        q.link("w", "extra", "x")
+        q.link("z", "ignored", "z")
+        self.assertIsNone(ga.graph_isomorphism(p, q, max_states=1))
+        mapping = ga.graph_isomorphism(p, q, predicates=["r", "extra"])
+        self.assertIsNotNone(mapping)
+        self.assertEqual({(mapping[s], rel, mapping[t]) for s, rel, t in p.edges},
+                         {edge for edge in q.edges if edge[1] != "ignored"})
+        # A possible full match still raises when the search budget is too small.
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.graph_isomorphism(p, q, predicates=["r", "extra"], max_states=1)
+
     def test_match_backtrack_and_budget(self):
         p = graph("abc", [("a", "b"), ("b", "c")])
         t = graph("wxyz", [("w", "x"), ("x", "w"), ("y", "x"), ("x", "z")])
