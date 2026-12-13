@@ -245,6 +245,56 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "budget"):
             ga.graph_isomorphism(p, q, predicates=["r", "extra"], max_states=1)
 
+    def test_dependency_rename_and_direct_edge_removal_are_distinct(self):
+        """Reachability alone cannot authorize removal of a direct contract."""
+        from copy import deepcopy
+
+        baseline = Graph()
+        kinds = {"entry": "Module", "adapter": "Module", "provider": "Module",
+                 "receipt": "Evidence"}
+        for node, kind in kinds.items():
+            baseline.add(node, kind)
+        for edge in (("entry", "imports", "adapter"),
+                     ("adapter", "imports", "provider"),
+                     ("entry", "imports", "provider"),
+                     ("receipt", "observes", "entry")):
+            baseline.link(*edge)
+        before = deepcopy((baseline.nodes, baseline.edges))
+        names = {"entry": "renamed_entry", "adapter": "renamed_adapter",
+                 "provider": "renamed_provider", "receipt": "renamed_receipt"}
+        direct = ("entry", "imports", "provider")
+
+        def candidate(*, remove=False, replace=False, wrong_type=False):
+            result = Graph()
+            for node, kind in reversed(tuple(kinds.items())):
+                result.add(names[node], "Evidence" if wrong_type and node == "provider" else kind)
+            for s, rel, t in reversed(baseline.edges):
+                if (s, rel, t) == direct:
+                    if remove:
+                        continue
+                    if replace:
+                        rel = "declares"
+                result.link(names[s], rel, names[t])
+            return result
+
+        renamed = candidate()
+        self.assertEqual(ga.graph_isomorphism(baseline, renamed), names)
+        expected_reduced = {("entry", "adapter"), ("adapter", "provider")}
+        self.assertEqual(set(ga.transitive_reduction(baseline, "imports")), expected_reduced)
+        self.assertEqual(set(ga.transitive_closure(baseline, "imports")),
+                         expected_reduced | {("entry", "provider")})
+        reachable = {(names[s], names[t]) for s, t in
+                     ga.transitive_closure(baseline, "imports")}
+        for changed in (candidate(remove=True), candidate(replace=True)):
+            with self.subTest(edges=changed.edges):
+                self.assertEqual(set(ga.transitive_closure(changed, "imports")), reachable)
+                self.assertIsNone(ga.graph_isomorphism(baseline, changed))
+                self.assertIsNone(ga.graph_isomorphism(baseline, changed, predicates=["imports"]))
+        self.assertIsNone(ga.graph_isomorphism(baseline, candidate(wrong_type=True)))
+        self.assertEqual(ga.graph_isomorphism(
+            baseline, candidate(wrong_type=True), match_types=False), names)
+        self.assertEqual((baseline.nodes, baseline.edges), before)
+
     def test_match_backtrack_and_budget(self):
         p = graph("abc", [("a", "b"), ("b", "c")])
         t = graph("wxyz", [("w", "x"), ("x", "w"), ("y", "x"), ("x", "z")])
