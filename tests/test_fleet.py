@@ -65,6 +65,7 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && steps.consumer_build.outcome == 'success' }}", job)
         self.assertIn("if: ${{ !cancelled() && steps.consumer_query.outcome == 'success' }}", job)
         self.assertNotIn("continue-on-error: true", job)
+        self.assertIn("      fail-fast: false\n      matrix:", job)
         upload = job.split("name: Preserve raw JUnit (including failed tests)", 1)[1]
         for expected in ("if: ${{ !cancelled() }}", "name: junit-py${{ matrix.python }}",
                          "path: reports/", "if-no-files-found: error", "retention-days: 14"):
