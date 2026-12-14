@@ -255,5 +255,133 @@ class StructuralTransferTests(unittest.TestCase):
             ga.dag_longest_paths(g, start="a")
 
 
+class CriticalPathAndIndependentSetTests(unittest.TestCase):
+    def test_critical_path_ties_filters_and_reverse(self):
+        g = graph("abcde", [("a", "r", "b"), ("b", "r", "d"),
+                           ("c", "r", "d"), ("a", "parallel", "b"),
+                           ("e", "ignored", "d")])
+        durations = dict(zip("abcde", [0.1, 0.2, 0.3, 2, 1]))
+        before = list(g.edges)
+        result = ga.critical_path(g, durations=durations, predicates=["r", "parallel"])
+        self.assertEqual(result["total_duration"], 2.3)
+        self.assertEqual(set(result["critical_nodes"]), set("abcd"))
+        self.assertEqual(result["shadowed_nodes"], ["e"])
+        self.assertEqual(result["slack"], {"a": 0, "b": 0, "c": 0, "d": 0, "e": 1.3})
+        self.assertEqual(set(result["critical_edges"]), {("a", "b"), ("b", "d"), ("c", "d")})
+        self.assertEqual(result["critical_path_count"], 2)
+        reverse = graph("abcde", [(t, p, s) for s, p, t in g.edges])
+        self.assertEqual(result, ga.critical_path(reverse, durations=durations,
+                                                 predicates=["r", "parallel"], direction="in"))
+        self.assertEqual(before, g.edges)
+
+    def test_critical_path_unknown_zero_and_invalid(self):
+        g = graph("abc", [("a", "r", "b")])
+        unknown = ga.critical_path(g, durations={"a": None, "b": 2, "c": 3})
+        self.assertEqual(unknown["missing_duration_nodes"], ["a"])
+        self.assertEqual(unknown["earliest_start"], {"a": 0, "b": None, "c": 0})
+        self.assertEqual(unknown["earliest_finish"], {"a": None, "b": None, "c": 3})
+        for key in ("total_duration", "critical_nodes", "critical_edges", "critical_path_count"):
+            self.assertIsNone(unknown[key])
+        self.assertEqual(unknown["slack"], dict.fromkeys("abc"))
+        zero = ga.critical_path(g, durations=dict.fromkeys("abc", 0))
+        self.assertEqual(zero["critical_path_count"], 2)
+        self.assertEqual(zero["total_duration"], 0)
+        self.assertEqual(ga.critical_path(graph("", []), durations={})["critical_path_count"], 0)
+        for bad in (-1, True, math.nan, math.inf, "3", 10**1000):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ga.critical_path(g, durations={"a": bad, "b": 2, "c": 3})
+        with self.assertRaises(ValueError):
+            ga.critical_path(g, durations={"a": 0})
+        with self.assertRaises(ValueError):
+            ga.critical_path(g, durations={"a": 1e308, "b": 1e308, "c": 0})
+        with self.assertRaises(ValueError):
+            ga.critical_path(g, durations=dict.fromkeys("abc", 1), direction="both")
+        g.link("b", "r", "a")
+        with self.assertRaises(CycleError):
+            ga.critical_path(g, durations=dict.fromkeys("abc", 1))
+
+    def test_critical_path_exhaustive_small_dags(self):
+        nodes = "abcd"
+        pairs = list(combinations(nodes, 2))
+        for mask in range(1 << len(pairs)):
+            edges = [pair for i, pair in enumerate(pairs) if mask & (1 << i)]
+            g = graph(nodes, [(s, "r", t) for s, t in edges])
+            for weights in ((0, 0, 0, 0), (2, 0, 3, 1), (1, 1, 1, 1)):
+                durations = dict(zip(nodes, weights))
+                paths = []
+                # Independent exhaustive enumeration of all source-to-sink paths.
+                pending = [(n,) for n in nodes if not any(t == n for s, t in edges)]
+                while pending:
+                    path = pending.pop()
+                    successors = [t for s, t in edges if s == path[-1]]
+                    if successors:
+                        pending.extend(path + (t,) for t in successors)
+                    else:
+                        paths.append(path)
+                costs = {p: sum(durations[n] for n in p) for p in paths}
+                total = max(costs.values())
+                critical = [p for p in paths if costs[p] == total]
+                result = ga.critical_path(g, durations=durations)
+                with self.subTest(mask=mask, weights=weights):
+                    self.assertEqual(result["total_duration"], total)
+                    self.assertEqual(result["critical_path_count"], len(critical))
+                    self.assertEqual(set(result["critical_nodes"]), {n for p in critical for n in p})
+                    self.assertEqual(set(result["critical_edges"]),
+                                     {e for p in critical for e in zip(p, p[1:])})
+                    self.assertEqual(result["slack"],
+                                     {n: total - max(costs[p] for p in paths if n in p)
+                                      for n in nodes})
+
+    def test_transitive_reduction_preserves_only_declared_invariants(self):
+        g = graph("abc", [("a", "r", "b"), ("b", "r", "c"), ("a", "r", "c")])
+        reduced = graph("abc", [(s, "r", t) for s, t in ga.transitive_reduction(g, "r")])
+        self.assertEqual(set(g.nodes), set(reduced.nodes))
+        self.assertEqual(set(ga.transitive_closure(g, "r")), set(ga.transitive_closure(reduced, "r")))
+        self.assertEqual(set(g.traverse("a")), set(reduced.traverse("a")))
+        self.assertEqual(ga.dijkstra(g, "a")["distance"]["c"], 1)
+        self.assertEqual(ga.dijkstra(reduced, "a")["distance"]["c"], 2)
+        weights = {edge: 10 if edge == ("a", "r", "c") else 1 for edge in g.edges}
+        self.assertEqual(ga.dag_longest_paths(g, weights=weights)["distance"]["c"], 10)
+        self.assertEqual(ga.dag_longest_paths(reduced, weights=weights)["distance"]["c"], 2)
+        # Zero-lag precedence preserves node-duration timing, not path counts.
+        durations = {"a": 1, "b": 0, "c": 2}
+        before = ga.critical_path(g, durations=durations)
+        after = ga.critical_path(reduced, durations=durations)
+        for key in ("total_duration", "earliest_start", "earliest_finish", "slack"):
+            self.assertEqual(before[key], after[key])
+        self.assertEqual((before["critical_path_count"], after["critical_path_count"]), (2, 1))
+
+    def test_independent_set_exhaustive_five_vertices(self):
+        nodes = "abcde"
+        pairs = list(combinations(nodes, 2))
+        subsets = [set(row) for size in range(len(nodes)+1)
+                   for row in combinations(nodes, size)]
+        for mask in range(1 << len(pairs)):
+            edges = [pair for i, pair in enumerate(pairs) if mask & (1 << i)]
+            g = graph(nodes, [(s, "r", t) for s, t in edges])
+            chosen = ga.maximum_independent_set(g)
+            expected = max(len(row) for row in subsets
+                           if all(not {s, t} <= row for s, t in edges))
+            with self.subTest(mask=mask):
+                self.assertEqual(len(chosen), expected)
+                self.assertEqual(len(set(chosen)), expected)
+                self.assertTrue(all(not {s, t} <= set(chosen) for s, t in edges))
+
+    def test_independent_set_predicates_loops_ties_and_budget(self):
+        g = graph("abcd", [("b", "r", "a"), ("a", "r", "b"),
+                           ("a", "parallel", "b"), ("c", "r", "c"),
+                           ("d", "ignored", "a")])
+        before = list(g.edges)
+        self.assertEqual(ga.maximum_independent_set(g, predicates=["r", "parallel"]), ["a", "d"])
+        self.assertEqual(ga.maximum_independent_set(g, predicates=[]), list("abcd"))
+        self.assertEqual(ga.maximum_independent_set(graph("", [])), [])
+        self.assertEqual(ga.maximum_independent_set(graph("a", [("a", "r", "a")])), [])
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.maximum_independent_set(g, max_states=1)
+        with self.assertRaises(ValueError):
+            ga.maximum_independent_set(g, max_states=0)
+        self.assertEqual(g.edges, before)
+
+
 if __name__ == "__main__":
     unittest.main()
