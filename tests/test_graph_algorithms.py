@@ -332,6 +332,25 @@ class CriticalPathAndIndependentSetTests(unittest.TestCase):
                                      {n: total - max(costs[p] for p in paths if n in p)
                                       for n in nodes})
 
+    def test_transitive_reduction_preserves_only_declared_invariants(self):
+        g = graph("abc", [("a", "r", "b"), ("b", "r", "c"), ("a", "r", "c")])
+        reduced = graph("abc", [(s, "r", t) for s, t in ga.transitive_reduction(g, "r")])
+        self.assertEqual(set(g.nodes), set(reduced.nodes))
+        self.assertEqual(set(ga.transitive_closure(g, "r")), set(ga.transitive_closure(reduced, "r")))
+        self.assertEqual(set(g.traverse("a")), set(reduced.traverse("a")))
+        self.assertEqual(ga.dijkstra(g, "a")["distance"]["c"], 1)
+        self.assertEqual(ga.dijkstra(reduced, "a")["distance"]["c"], 2)
+        weights = {edge: 10 if edge == ("a", "r", "c") else 1 for edge in g.edges}
+        self.assertEqual(ga.dag_longest_paths(g, weights=weights)["distance"]["c"], 10)
+        self.assertEqual(ga.dag_longest_paths(reduced, weights=weights)["distance"]["c"], 2)
+        # Zero-lag precedence preserves node-duration timing, not path counts.
+        durations = {"a": 1, "b": 0, "c": 2}
+        before = ga.critical_path(g, durations=durations)
+        after = ga.critical_path(reduced, durations=durations)
+        for key in ("total_duration", "earliest_start", "earliest_finish", "slack"):
+            self.assertEqual(before[key], after[key])
+        self.assertEqual((before["critical_path_count"], after["critical_path_count"]), (2, 1))
+
     def test_independent_set_exhaustive_five_vertices(self):
         nodes = "abcde"
         pairs = list(combinations(nodes, 2))
