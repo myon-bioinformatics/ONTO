@@ -64,6 +64,29 @@ class GraphAlgorithmsTest(unittest.TestCase):
         g.link("d", "r", "d")
         self.assertIn(("d", "d"), ga.transitive_closure(g, "r"))
 
+    def test_reduction_against_independent_edge_removal(self):
+        # Two opposite topological orders, deliberately different from the
+        # graph's insertion order; an unselected predicate may create cycles.
+        for order in ("abcd", "dcba"):
+            possible = list(combinations(order, 2))
+            for mask in range(1 << len(possible)):
+                selected = [(s, "r", t) for i, (s, t) in enumerate(possible)
+                            if mask & (1 << i)]
+                edges = selected[::-1] + [(order[-1], "other", order[0])]
+                g = graph("bdac", edges)
+                before = (list(g.nodes), list(g.edges))
+                expected = []
+                for node in g.nodes:
+                    for s, p, t in edges:
+                        if s != node or p != "r":
+                            continue
+                        removed = graph(g.nodes, [e for e in edges if e != (s, p, t)])
+                        if t not in removed.traverse(s, ("r",)):
+                            expected.append((s, t))
+                with self.subTest(order=order, mask=mask):
+                    self.assertEqual(ga.transitive_reduction(g, "r"), expected)
+                    self.assertEqual((list(g.nodes), list(g.edges)), before)
+
     def test_long_scc_does_not_recurse(self):
         nodes = list(map(str, range(1500)))
         g = graph(nodes, [(a, "r", b) for a, b in zip(nodes, nodes[1:] + nodes[:1])])
