@@ -245,6 +245,26 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "budget"):
             ga.graph_isomorphism(p, q, predicates=["r", "extra"], max_states=1)
 
+    def test_full_match_prunes_signature_multiplicity_mismatch(self):
+        # Every vertex has at least one candidate, but there are too few
+        # candidates of one type for a bijection. No search is required.
+        p = graph("abcd", [], {"a": "Gene", "b": "Gene", "c": "Gene"})
+        q = graph("wxyz", [], {"w": "Gene", "x": "Gene"})
+        before = (list(p.nodes), list(p.edges), list(q.nodes), list(q.edges))
+        for left, right in ((p, q), (q, p)):
+            self.assertIsNone(ga.graph_isomorphism(left, right, max_states=1))
+        self.assertEqual(ga.graph_isomorphism(p, q, match_types=False),
+                         dict(zip("abcd", "wxyz")))
+        # A genuine typed rename and an induced subgraph still match.
+        renamed = graph("wxyz", [], {"w": "Gene", "x": "Gene", "y": "Gene"})
+        self.assertEqual(ga.graph_isomorphism(p, renamed), dict(zip("abcd", "wxyz")))
+        self.assertEqual(ga.subgraph_isomorphism(graph("a", [], {"a": "Gene"}), renamed),
+                         {"a": "w"})
+        with self.assertRaisesRegex(ValueError, "budget"):
+            ga.graph_isomorphism(p, renamed, max_states=1)
+        self.assertEqual((list(p.nodes), list(p.edges), list(q.nodes), list(q.edges)),
+                         before)
+
     def test_dependency_rename_and_direct_edge_removal_are_distinct(self):
         """Reachability alone cannot authorize removal of a direct contract."""
         from copy import deepcopy
