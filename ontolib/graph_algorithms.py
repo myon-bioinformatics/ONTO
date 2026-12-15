@@ -872,12 +872,21 @@ def transitive_reduction(graph, predicate):
     """Unique DAG reduction pairs; never delete original assertions or evidence."""
     adj = _adjacency(graph, (predicate,), "out")
     from onto import dependency_order
-    dependency_order(adj)  # canonical cycle check; either orientation is a DAG iff the other is
-    reachable = {node: set() for node in adj}
-    for s, t in transitive_closure(graph, predicate):
-        reachable[s].add(t)
-    return [(s, t) for s in adj for t in adj[s]
-            if not any(t in reachable[other] for other in adj[s] if other != t)]
+    order = dependency_order(adj)  # prerequisites first; rejects cycles
+    rank = {node: i for i, node in enumerate(order)}
+    reachable, retained = {}, {}
+    for node in order:
+        covered, direct = set(), set()
+        # A nearer prerequisite precedes its own prerequisites in reverse
+        # topological order. Its reachability already covers redundant edges.
+        for other in sorted(adj[node], key=rank.__getitem__, reverse=True):
+            if other in covered:
+                continue
+            direct.add(other)
+            covered.add(other)
+            covered.update(reachable[other])
+        reachable[node], retained[node] = covered, direct
+    return [(s, t) for s in adj for t in adj[s] if t in retained[s]]
 
 
 def common_ancestors(graph, nodes, *, predicate, parent_direction="out"):
