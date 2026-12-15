@@ -2196,7 +2196,7 @@ def _match_graphs(pattern, target, *, predicates, induced, match_types, max_stat
         def signature(nodes, outgoing, incoming, pairs, n):
             return (nodes[n]["type"] if match_types else None,
                     frozenset(outgoing[n].items()), frozenset(incoming[n].items()),
-                    pairs.get((n, n), empty))
+                    frozenset(pairs.get((n, n), empty)))
 
         groups = {}
         for x in target.nodes:

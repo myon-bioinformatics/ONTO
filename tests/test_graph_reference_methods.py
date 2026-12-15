@@ -265,6 +265,20 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         self.assertEqual((list(p.nodes), list(p.edges), list(q.nodes), list(q.edges)),
                          before)
 
+    def test_full_match_hashes_selected_self_loop_labels(self):
+        p = graph("ab", [("a", "a")])
+        q = graph("xy", [("y", "y")])
+        p.link("a", "extra", "a")
+        q.link("y", "extra", "y")
+        self.assertEqual(ga.graph_isomorphism(p, q), {"a": "y", "b": "x"})
+        different = graph("xy", [("y", "y")])
+        different.link("y", "other", "y")
+        self.assertIsNone(ga.graph_isomorphism(p, different, max_states=1))
+        self.assertEqual(ga.graph_isomorphism(p, different, predicates=["r"]),
+                         {"a": "y", "b": "x"})
+        self.assertEqual(ga.subgraph_isomorphism(graph("a", [("a", "a")]),
+                                                 q, predicates=["r"]), {"a": "y"})
+
     def test_dependency_rename_and_direct_edge_removal_are_distinct(self):
         """Reachability alone cannot authorize removal of a direct contract."""
         from copy import deepcopy
