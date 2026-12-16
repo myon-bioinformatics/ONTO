@@ -86,6 +86,40 @@ class GraphAlgorithmsTest(unittest.TestCase):
                 with self.subTest(order=order, mask=mask):
                     self.assertEqual(ga.transitive_reduction(g, "r"), expected)
                     self.assertEqual((list(g.nodes), list(g.edges)), before)
+                    data = {"nodes": list(g.nodes.values()),
+                            "edges": [{"source": s, "relation": p, "target": t} for s, p, t in edges]}
+                    report = ga.dependency_report(data, relation="r")
+                    self.assertIsNone(report["cycle"])
+                    self.assertEqual(report["duplicates"], [])
+                    self.assertEqual({(r["source"], r["target"]) for r in report["redundant"]},
+                                     {(s, t) for s, _, t in selected} - set(expected))
+                    for row in report["redundant"]:
+                        path = row["path"]
+                        self.assertGreaterEqual(len(path), 3)
+                        self.assertEqual((path[0], path[-1]), (row["source"], row["target"]))
+                        self.assertTrue(set(zip(path, path[1:])) <= set(expected))
+
+    def test_dependency_report_cycles_occurrences_and_invalid_input(self):
+        from copy import deepcopy
+        nodes = [{"id": n, "type": "Module"} for n in "abc"]
+        edges = [{"source": s, "target": t, "relation": "imports"}
+                 for s, t in ("ab", "bc", "ca", "ab")]
+        data = {"nodes": nodes, "edges": edges}
+        before = deepcopy(data)
+        report = ga.dependency_report(data, relation="imports")
+        self.assertEqual(data, before)
+        self.assertEqual(report["duplicates"], [{"source": "a", "target": "b", "count": 2}])
+        self.assertIsNone(report["redundant"])
+        cycle = report["cycle"]
+        self.assertEqual(cycle[0], cycle[-1])
+        self.assertEqual(set(zip(cycle, cycle[1:])), {("a", "b"), ("b", "c"), ("c", "a")})
+        for altered in (dict(data, nodes=nodes[:-1]), dict(data, nodes=nodes * 2),
+                        dict(data, nodes=nodes + [{"id": "d"}]),
+                        dict(data, edges=[dict(edges[0], relation="")])):
+            with self.subTest(altered=altered), self.assertRaises(ValueError):
+                ga.dependency_report(altered, relation="imports")
+        with self.assertRaises(ValueError):
+            ga.dependency_report(data, relation=" ")
 
     def test_long_scc_does_not_recurse(self):
         nodes = list(map(str, range(1500)))

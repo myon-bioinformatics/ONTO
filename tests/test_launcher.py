@@ -73,6 +73,19 @@ class Launcher(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), order)
 
+            inputs = {"nodes": [{"id": n, "type": "Module"} for n in ("入口", "lib", "core")],
+                      "edges": [{"source": s, "relation": r, "target": t} for s, r, t in (
+                          ("入口", "imports", "core"), ("入口", "declares", "core"),
+                          ("入口", "imports", "lib"), ("lib", "imports", "core"),
+                          ("入口", "imports", "core"), ("core", "observes", "入口"))]}
+            result = run_cli(root / "onto.py", "dependencies", "-", "--relation", "imports",
+                             cwd=root, python_options=("-E", "-s", "-S"), stdin=json.dumps(inputs))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            edge = {"source": "入口", "target": "core"}
+            self.assertEqual(json.loads(result.stdout), {
+                "relation": "imports", "cycle": None, "duplicates": [dict(edge, count=2)],
+                "redundant": [dict(edge, path=["入口", "lib", "core"])]})
+
             script = (
                 "import json, sys\n"
                 "sys.path.insert(0, '.')\n"

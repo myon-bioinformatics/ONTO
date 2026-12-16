@@ -134,6 +134,17 @@ minimal = transitive_reduction(graph, "narrower")
 到達可能性だけを保存し、元の主張・証跡を削除しません。
 Neo4j GDS を参考にした小規模参照実装であり、同一スコア・性能・全仕様への準拠は未検証です。
 
+### 型付き依存グラフの重複と迂回経路
+
+`python -S onto.py dependencies graph.json --relation imports` または
+`dependency_report(graph, relation="imports")` で、指定した関係だけを調べます。
+標準入力にはファイル名の代わりに `-` を指定できます。
+`nodes` に一意な `id` と `type`、`edges` に `source`、`relation`、`target` を渡してください。
+同じ有向辺を観測した総回数を `duplicates` に、直接辺を除いても到達できる場合は
+推移簡約後の経路を `redundant` に示します。選択した関係に循環があれば、
+`cycle` に有向閉路を返し、`redundant` は `null` とします。
+直接参照が必要な場合もあるため、削除の可否は利用側で検証してください。
+
 ### 共通祖先・系譜の構造（木・DAG）
 
 `common_ancestors(graph, ["X", "Y"], predicate="parent")` は指定した
