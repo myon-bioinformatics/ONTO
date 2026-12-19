@@ -106,5 +106,5 @@ jobs:
       contents: write
     with:
       agents-check-cron: "43 0-19,21-23 * * *"
-      node-version: "26.15.0"
+      node-version: "26.15.1"
       check: uv run --no-project python -S -m unittest discover -s tests -q
