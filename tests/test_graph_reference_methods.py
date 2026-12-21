@@ -128,6 +128,42 @@ class TreeTests(unittest.TestCase):
         self.assertFalse(ga.k_spanning_tree(g, "e", 2, weights=weights)["complete"])
         self.assertEqual(ga.k_spanning_tree(g, "e", 1)["nodes"], ["e"])
 
+    def test_k_tree_reuses_one_projection_for_renamed_components(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+
+        for names in (("a", "b", "c", "d", "e"),
+                      ("入口", "中継", "提供元", "別", "端")):
+            a, b, c, d, e = names
+            g = graph(names, [(a, b), (b, c), (a, c), (d, e)])
+            g.link(b, "parallel", a)
+            g.link(a, "r", a)
+            g.link(c, "ignored", d)
+            weights = {(a, "r", b): 5, (b, "r", c): 2, (a, "r", c): 8,
+                       (d, "r", e): 1, (b, "parallel", a): -1, (a, "r", a): -9}
+            before = deepcopy((g.nodes, g.edges, weights))
+            for form in (list, tuple, iter):
+                with self.subTest(names=names, form=form.__name__):
+                    with patch.object(ga, "_adjacency", wraps=ga._adjacency) as observed:
+                        result = ga.k_spanning_tree(
+                            g, a, 2, predicates=form(["r", "parallel"]), weights=weights)
+                        self.assertEqual(observed.call_count, 1)
+                    self.assertEqual(result, {"nodes": [a, b], "edges": [(a, b, -1.0)],
+                                              "weight": -1.0, "complete": True})
+                    self.assertEqual(ga.k_spanning_tree(
+                        g, a, 4, predicates=form(["r", "parallel"]), weights=weights),
+                        {"nodes": [a, b, c], "edges": [(a, b, -1.0), (b, c, 2.0)],
+                         "weight": 1.0, "complete": False})
+            self.assertEqual(ga.k_spanning_tree(g, a, 2, predicates=[], weights={}),
+                             {"nodes": [a], "edges": [], "weight": 0.0, "complete": False})
+            self.assertEqual(ga.minimum_spanning_forest(
+                g, predicates=iter(["r", "parallel"]), weights=weights),
+                {"edges": [(a, b, -1.0), (d, e, 1.0), (b, c, 2.0)],
+                 "weight": 2.0, "components": 2})
+            with self.assertRaisesRegex(ValueError, "missing edge weight"):
+                ga.k_spanning_tree(g, a, 2, predicates=["ignored"], weights=weights)
+            self.assertEqual((g.nodes, g.edges, weights), before)
+
     def test_directed_steiner_shares_branch(self):
         g = graph("rsabq", [("r", "a"), ("r", "b"), ("r", "s"),
                              ("s", "a"), ("s", "b"), ("b", "r")])
