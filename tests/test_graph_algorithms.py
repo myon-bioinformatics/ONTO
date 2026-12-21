@@ -250,6 +250,25 @@ class GraphAlgorithmsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "limited"):
             ga.proper_coloring_count(wide, 2)
 
+    def test_proper_coloring_reuses_filtered_projection_after_renaming(self):
+        from unittest.mock import patch
+
+        for names in (("a", "b", "c"), ("right", "middle", "left")):
+            a, b, c = names
+            g = graph(names, [(a, "r", b), (b, "r", c), (c, "r", a),
+                              (a, "other", a)])
+            before = (list(g.nodes), list(g.edges))
+            for colors, expected in ((2, 0), (3, 6)):
+                for form in (list, tuple, iter):
+                    with self.subTest(names=names, colors=colors, form=form.__name__):
+                        with patch.object(ga, "_adjacency", wraps=ga._adjacency) as observed:
+                            self.assertEqual(ga.proper_coloring_count(
+                                g, colors, predicates=form(["r"])), expected)
+                            self.assertEqual(observed.call_count, 1)
+            self.assertEqual(ga.proper_coloring_count(g, 2, predicates=[]), 8)
+            self.assertEqual(ga.proper_coloring_count(g, 3), 0)
+            self.assertEqual((list(g.nodes), list(g.edges)), before)
+
     def test_communities(self):
         g = graph("abcxyzq", [(a, "r", b) for nodes in ("abc", "xyz")
                                for a, b in combinations(nodes, 2)])

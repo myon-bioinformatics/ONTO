@@ -1278,7 +1278,8 @@ def proper_coloring_count(graph, colors, *, predicates=None):
         raise ValueError(f"proper coloring count is limited to {MAX_PROPER_COLORING_NODES} nodes")
     if any(node in neighbors for node, neighbors in raw.items()):
         return 0
-    adj = {node: set(neighbors) for node, neighbors in _simple(graph, predicates).items()}
+    # Reuse the validated projection; a predicate iterator has already been consumed.
+    adj = {node: set(neighbors) for node, neighbors in raw.items()}
     return _proper_coloring_count(adj, colors, {})
 
 
