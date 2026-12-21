@@ -228,6 +228,27 @@ class GraphAlgorithmsTest(unittest.TestCase):
         self.assertEqual(ga.triangle_count(g)["total"], 1)
         with self.assertRaisesRegex(ValueError, "self-loop"):
             ga.greedy_coloring(g)
+        self.assertEqual(ga.proper_coloring_count(g, 3), 0)
+        triangle = graph("abc", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "a")])
+        self.assertEqual(ga.proper_coloring_count(triangle, 3), 6)
+        self.assertEqual(ga.proper_coloring_count(triangle, 2), 0)
+        edge = graph("ab", [("a", "r", "b")])
+        self.assertEqual(ga.proper_coloring_count(edge, 4), 12)
+        self.assertEqual(ga.proper_coloring_count(graph("", []), 0), 1)
+        faces = ("U", "D", "N", "S", "E", "W")
+        opposite = {("U", "D"), ("N", "S"), ("E", "W")}
+        cube = graph(faces, [
+            (left, "share", right)
+            for i, left in enumerate(faces)
+            for right in faces[i + 1:]
+            if (left, right) not in opposite and (right, left) not in opposite
+        ])
+        self.assertEqual(ga.proper_coloring_count(cube, 4), 96)
+        with self.assertRaisesRegex(ValueError, "colors"):
+            ga.proper_coloring_count(edge, -1)
+        wide = graph([f"n{i}" for i in range(ga.MAX_PROPER_COLORING_NODES + 1)], [])
+        with self.assertRaisesRegex(ValueError, "limited"):
+            ga.proper_coloring_count(wide, 2)
 
     def test_communities(self):
         g = graph("abcxyzq", [(a, "r", b) for nodes in ("abc", "xyz")
