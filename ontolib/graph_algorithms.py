@@ -1286,6 +1286,12 @@ def proper_coloring_count(graph, colors, *, predicates=None):
 def minimum_spanning_forest(graph, *, predicates=None, weights=None):
     """Kruskal minimum spanning forest of the simple undirected cost projection."""
     adj = _adjacency(graph, predicates, "both", weights)
+    forest, _ = _minimum_spanning_forest(adj)
+    return forest
+
+
+def _minimum_spanning_forest(adj):
+    """Reuse one validated projection; retain the final component lookup."""
     index = {node: i for i, node in enumerate(adj)}
     parent = {node: node for node in adj}
     size = dict.fromkeys(adj, 1)
@@ -1308,7 +1314,7 @@ def minimum_spanning_forest(graph, *, predicates=None, weights=None):
         size[a] += size[b]
         result.append((s, t, w))
     return {"edges": result, "weight": math.fsum(w for _, _, w in result),
-            "components": len(adj) - len(result)}
+            "components": len(adj) - len(result)}, root
 
 
 def maximum_flow(graph, source, sink, *, predicates=None, capacities):
@@ -2084,11 +2090,11 @@ def k_spanning_tree(graph, source, k, *, predicates=None, weights=None):
     _integer(k, "k", 1)
     if isinstance(predicates, (str, bytes)):
         raise ValueError("predicates must be a collection")
-    selected = None if predicates is None else tuple(predicates)
-    adj = _adjacency(graph, selected, "both", weights)
+    adj = _adjacency(graph, predicates, "both", weights)
     _require_node(adj, source)
-    component = {source, *graph.traverse(source, selected, direction="both")}
-    forest = minimum_spanning_forest(graph, predicates=selected, weights=weights)
+    forest, root = _minimum_spanning_forest(adj)
+    representative = root(source)
+    component = {node for node in adj if root(node) == representative}
     edges = [(s, t, w) for s, t, w in forest["edges"] if s in component]
     degrees = Counter(n for s, t, _ in edges for n in (s, t))
     while len(component) > k:
