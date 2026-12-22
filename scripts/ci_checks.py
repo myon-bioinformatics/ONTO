@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser("consumer-build", help="Build wheel and smoke-test isolated consumer CLI.")
     build.add_argument("--python", required=True, help="Target Python version for uv venv.")
-    sub.add_parser("consumer-query", help="Install optional extras + queryulib and check RDF query parity.")
+    sub.add_parser("consumer-query", help="Install optional extras, copy reviewed queryulib files, and check the installed RDF query result.")
     sub.add_parser("consumer-junit", help="Publish native JUnit from the isolated consumer venv.")
     sub.add_parser("consumer-entails", help="Verify installed onto otl entails JSON and TTL outputs.")
     sub.add_parser("tf-cap-eval", help="Run the TF-cap evaluation (Aoi / QueRyu main) and publish step summary.")
