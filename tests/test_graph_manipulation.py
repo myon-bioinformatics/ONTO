@@ -1,5 +1,6 @@
 """Builder, focus/slice, visual rotation, masking and adversarial graph regression."""
 import json
+import random
 import subprocess
 import sys
 import unittest
@@ -10,7 +11,11 @@ from ontolib import graph_algorithms as ga
 from ontolib import knowledgegraph as kg
 from ontolib import ontology
 
+from _cli import cli_args
+
 ROOT = Path(__file__).resolve().parents[1]
+# 📜 Ironmate's JSON/TOON reader-writer as vendored beside onto.py (vendor.lock.json)
+toon = cli_args.load_vendored("onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
 
 
 class GraphManipulation(unittest.TestCase):
@@ -247,6 +252,32 @@ class GraphManipulation(unittest.TestCase):
         self.assertEqual(len(result["statements"]), 1)
         self.assertEqual(result["edges"][0]["count"], 1)
         self.assertEqual(result["edges"][0]["roles"]["source"], result["edges"][0]["roles"]["target"])
+
+    def test_cli_reads_and_writes_toon(self):
+        # 📜 a TOON graph reads like its JSON; --format toon writes what parse_toon reads back
+        graph = deepcopy(self.graph)
+        for node in graph["nodes"]:
+            node["weight"] = random.randint(1, 9) * 10 ** -random.randint(1, 12)
+        source = toon.dump_toon(graph)
+        self.assertIn("edges[3]{source,relation,target}:", source)
+        onto = [sys.executable, "-S", str(ROOT / "onto.py")]
+        for args in (["build", "-"], ["focus", "-", "A", "--depth", "2"], ["order", "-"],
+                     ["rotate", "-"], ["mask", "-", "--node", "A"], ["concept-view", "-"], ["cycles", "-"]):
+            with self.subTest(args=args):
+                runs = {}
+                for spelling, text in (("json", json.dumps(graph)), ("toon", source)):
+                    for form in ("json", "toon"):
+                        run = subprocess.run([*onto, *args, "--format", form], input=text, text=True, capture_output=True)
+                        self.assertEqual(run.returncode, 0, run.stderr)
+                        runs[spelling, form] = (json.loads if form == "json" else toon.parse_toon)(run.stdout)
+                self.assertEqual(len({json.dumps(value, sort_keys=True) for value in runs.values()}), 1, runs)
+        mermaid = subprocess.run([*onto, "mermaid", "-"], input=source, text=True, capture_output=True)
+        self.assertEqual(mermaid.returncode, 0, mermaid.stderr)
+        self.assertTrue(mermaid.stdout.startswith("```mermaid"))
+        for bad in ("nodes[2]{id}:\n  A\n", '{"nodes": [], "nodes": []}'):
+            with self.subTest(bad=bad):
+                run = subprocess.run([*onto, "order", "-"], input=bad, text=True, capture_output=True)
+                self.assertEqual((run.returncode, run.stdout), (2, ""))
 
     def test_cli_stdin_and_error(self):
         command = [sys.executable, "-S", str(ROOT / "onto.py"), "focus", "-", "A", "--depth", "1", "--direction", "out"]

@@ -20,6 +20,12 @@ class VendorLock(unittest.TestCase):
             "vendor/pythdragoras_conditions.py": ("myon-bioinformatics/PythDRagoras", "pythlib/conditions.py"),
             "vendor/pythdragoras-LICENSE": ("myon-bioinformatics/PythDRagoras", "LICENSE"),
             "formal/lean-toolchain": (fleet.PARENT, "tests/fixtures/lean/lean-toolchain"),
+            # 📜 Ironmate's JSON/TOON reader-writer and the codec it finds beside its ironlib (onto._ironmate)
+            "vendor/ironmate/ironlib/json_structure.py": ("myon-bioinformatics/Ironmate", "ironlib/json_structure.py"),
+            "vendor/ironmate/LICENSE": ("myon-bioinformatics/Ironmate", "LICENSE"),
+            **{f"vendor/ironmate/toon_format/{name}": ("toon-format/toon-python", f"src/toon_format/{name}")
+               for name in ("__init__.py", "_api.py", "_decoder.py", "_encoder.py", "_errors.py", "_text.py")},
+            "vendor/ironmate/toon_format/LICENSE": ("toon-format/toon-python", "LICENSE"),
         }
         self.assertEqual(set(fleet.check_lock(ROOT, sources=sources)), set(sources))
         self.assertIs(cli_args.load_vendored("onto_fleet_check", ROOT / "vendor/fleet_check.py"), fleet)
