@@ -72,6 +72,12 @@ class Launcher(unittest.TestCase):
                              python_options=("-E", "-s", "-S"), stdin=json.dumps(graph), timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout), order)
+            # 📜 TOON needs vendor/ironmate; without it JSON keeps working and TOON stops with a hint
+            for args, stdin in ((("--format", "toon"), json.dumps(graph)), ((), "order[2]: a,b\n")):
+                result = run_cli(root / "onto.py", "order", "-", *args, cwd=root,
+                                 python_options=("-E", "-s", "-S"), stdin=stdin, timeout=10)
+                self.assertEqual((result.returncode, result.stdout), (2, ""))
+                self.assertIn("vendor/ironmate", result.stderr)
 
             inputs = {"nodes": [{"id": n, "type": "Module"} for n in ("入口", "lib", "core")],
                       "edges": [{"source": s, "relation": r, "target": t} for s, r, t in (

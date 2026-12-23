@@ -310,6 +310,7 @@ python -S onto.py rotate positioned-graph.json --quarter-turns 1
 python -S onto.py mask graph.json --node food:a --key name
 python -S onto.py perturb graph.json --mode dangling-edge
 python -S onto.py mermaid graph.json --focus food:a
+python -S onto.py focus graph.toon food:a --format toon   # 📜 TOON 入出力（vendor/ironmate、source checkout のみ）
 # pipから入れた場合：onto focus graph.json food:a
 ```
 
