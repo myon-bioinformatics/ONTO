@@ -1,0 +1,15 @@
+[5]:
+  - source: ontolib/ontology.py
+  - source: ontolib/knowledgegraph.py
+  - source: ontolib/graph_algorithms.py
+  - source: onto.py
+    cli[8]:
+      - [1]: "--help"
+      - [2]: focus,"--help"
+      - [2]: rotate,"--help"
+      - [2]: perturb,"--help"
+      - [2]: owl,"--help"
+      - [2]: shacl,"--help"
+      - [2]: exchange,"--help"
+      - [2]: versions,"--json"
+  - source: ontolib/shacl.py
