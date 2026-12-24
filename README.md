@@ -443,7 +443,7 @@ JSON のノード・有向関係へ移す際の情報保持を Lean で証明し
 ## GitHub Pages
 
 
-[ONTO の利用ガイド](https://myon-bioinformatics.github.io/ONTO/)（🎞 GIF デモ / 🧩 機能一覧）は、データだけの `docs/guide.page.json` を親の `reusable-pages-static.yml` が固定版の PySaiyanWeBoo で描きます。
+[ONTO の利用ガイド](https://myon-bioinformatics.github.io/ONTO/)（🎞 GIF デモ / 🧩 機能一覧）は、データだけの `docs/guide.page.toon` を親の `reusable-pages-static.yml` が固定版の PySaiyanWeBoo で描きます。
 
 ![knowledgegraph の Mermaid 描画と graph_algorithms の順序・循環検査](docs/assets/graphs.gif)
 

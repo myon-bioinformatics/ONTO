@@ -1,14 +1,14 @@
 name: Pages
 
-# Publishes the usage guide: docs/guide.page.json (a pswb-page/1 spec, data only, with 🎞 GIF demo / 🧩 features
+# Publishes the usage guide: docs/guide.page.toon (a pswb-page/1 spec, data only, with 🎞 GIF demo / 🧩 features
 # tabs). The parent's reusable workflow renders it with PySaiyanWeBoo@main (the shared header) — no HTML, CSS or JS
 # lives in this repository. Pull requests build the page (an invalid spec fails there); only main deploys.
 on:
   push:
     branches: [main]
     paths:
-      - "docs/guide.page.json"
-      - "docs/guide.features.json"
+      - "docs/guide.page.toon"
+      - "docs/guide.features.toon"
       - "onto.py"
       - "ontolib/ontology.py"
       - "ontolib/knowledgegraph.py"
@@ -18,8 +18,8 @@ on:
       - ".github/workflows/pages.yml"
   pull_request:
     paths:
-      - "docs/guide.page.json"
-      - "docs/guide.features.json"
+      - "docs/guide.page.toon"
+      - "docs/guide.features.toon"
       - "onto.py"
       - "ontolib/ontology.py"
       - "ontolib/knowledgegraph.py"
@@ -40,8 +40,8 @@ jobs:
     uses: myon-bioinformatics/myon-bioinformatics/.github/workflows/reusable-pages-static.yml@main
     with:
       artifact_path: _site
-      guide_page: docs/guide.page.json
-      guide_features_config: docs/guide.features.json
+      guide_page: docs/guide.page.toon
+      guide_features_config: docs/guide.features.toon
       guide_assets: >-
         docs/assets/repository-concept.jpg=overview.jpg
         docs/assets/graphs.gif=demos/graphs.gif
