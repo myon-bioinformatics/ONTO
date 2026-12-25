@@ -26,6 +26,9 @@ class VendorLock(unittest.TestCase):
             **{f"vendor/ironmate/toon_format/{name}": ("toon-format/toon-python", f"src/toon_format/{name}")
                for name in ("__init__.py", "_api.py", "_decoder.py", "_encoder.py", "_errors.py", "_text.py")},
             "vendor/ironmate/toon_format/LICENSE": ("toon-format/toon-python", "LICENSE"),
+            # 🕸️ DRAgoWing's Mermaid relation diagrams (onto.py mermaid)
+            "ontolib/relation_mermaid.py": ("myon-bioinformatics/DRAgoWing", "dragolib/relation_mermaid.py"),
+            "vendor/DRAgoWing-LICENSE": ("myon-bioinformatics/DRAgoWing", "LICENSE"),
         }
         self.assertEqual(set(fleet.check_lock(ROOT, sources=sources)), set(sources))
         self.assertIs(cli_args.load_vendored("onto_fleet_check", ROOT / "vendor/fleet_check.py"), fleet)
