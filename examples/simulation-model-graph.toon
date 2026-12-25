@@ -1,7 +1,7 @@
 schema: onto.simulation-model-graph/1
 source:
   repository: myon-bioinformatics/FluidFullSpeedSimulation
-  commit: 78715b994e28702605cefd70defbe07191b767f5
+  commit: 6192e8071f532203e05ca4d239b30bc926810eba
   input: model parts and couplings owned by each simulation
 evaluation:
   projection: undirected
@@ -9,7 +9,7 @@ evaluation:
   max_iterations: 5000
   measures[6]: degree,closeness,harmonic,betweenness,pagerank,eigenvector
   describes: couplings among the named parts of each simulation
-graphs[233]:
+graphs[236]:
   - name: ffss-titration
     module: acid_base_titration_sim
     nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
@@ -3786,3 +3786,30 @@ graphs[233]:
       approach,couples,flux
       flux,couples,gate
       gate,couples,fare
+  - name: ffss-stave-frame
+    module: stave_church_sim
+    nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      stone,Part,stone,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+      beam,Part,beam,2,1,2,1,0.4864864864663595,0.7071067811842235
+      post,Part,post,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+    edges[2]{source,kind,target}:
+      stone,couples,beam
+      beam,couples,post
+  - name: ffss-stave-wall
+    module: stave_church_sim
+    nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      board,Part,board,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+      seam,Part,seam,2,1,2,1,0.4864864864663595,0.7071067811842235
+      scale,Part,scale,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+    edges[2]{source,kind,target}:
+      board,couples,seam
+      scale,couples,seam
+  - name: ffss-stave-roof
+    module: stave_church_sim
+    nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      snow,Part,snow,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+      pitch,Part,pitch,2,1,2,1,0.4864864864663595,0.7071067811842235
+      friction,Part,friction,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+    edges[2]{source,kind,target}:
+      snow,couples,pitch
+      pitch,couples,friction

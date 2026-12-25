@@ -292,7 +292,7 @@ class OntologyRegistryGraphTests(unittest.TestCase):
         )
         names = [graph["name"] for graph in record["graphs"]]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 351)
+        self.assertEqual(len(names), 354)
         for expected in (
             "onto-family",
             "onto-food-ontology",
@@ -310,6 +310,8 @@ class OntologyRegistryGraphTests(unittest.TestCase):
             "simulation:ffss-sir",
             "simulation:ffss-boot",
             "simulation:ffss-ic-card",
+            "simulation:ffss-stave-frame",
+            "simulation:ffss-stave-roof",
         ):
             self.assertIn(expected, names)
         containment = 0
