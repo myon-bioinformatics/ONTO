@@ -19,6 +19,57 @@ def graph(nodes, edges):
 
 
 class GraphAlgorithmsTest(unittest.TestCase):
+    def test_longest_selected_shortest_path_matches_nested_public_calls(self):
+        import random
+
+        def baseline(g, nodes, **options):
+            chosen = None
+            for i, left in enumerate(nodes):
+                for right in nodes[i + 1:]:
+                    path = ga.shortest_path(g, left, right, **options)
+                    if path is not None and (chosen is None or len(path) > len(chosen)):
+                        chosen = path
+            return chosen
+
+        rng = random.Random(578)
+        for _ in range(20):
+            nodes = list("abcdefghi")
+            edges = [(a, p, b) for a in nodes for b in nodes for p in ("r", "s")
+                     if rng.random() < .08]
+            rng.shuffle(edges)
+            g = graph(nodes, edges)
+            rng.shuffle(nodes)
+            for selected in ([], nodes[:1], nodes[:5], nodes + nodes[:2], [nodes[0]] * 2):
+                for direction in ("out", "in", "both"):
+                    for predicates in (None, ("r",), ("s",)):
+                        options = dict(direction=direction, predicates=predicates)
+                        with self.subTest(selected=selected, **options):
+                            self.assertEqual(
+                                ga.longest_selected_shortest_path(g, selected, **options),
+                                baseline(g, selected, **options))
+        diamond = graph("abcdez", [("a", "r", "c"), ("a", "r", "b"), ("c", "r", "d"),
+                                   ("b", "r", "d"), ("b", "r", "e")])
+        self.assertEqual(ga.longest_selected_shortest_path(diamond, ["a", "d", "e", "z"]),
+                         ["a", "c", "d"])
+        self.assertIsNone(ga.longest_selected_shortest_path(diamond, ["a", "z"], direction="both"))
+        with self.assertRaisesRegex(ValueError, "unknown node"):
+            ga.longest_selected_shortest_path(diamond, ["a", "missing"])
+
+    def test_longest_selected_shortest_path_reuses_projection_and_search(self):
+        from unittest.mock import patch
+        g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "d")])
+        selected = ["a", "b", "c", "d", "e"]
+        before = (list(g.nodes), list(g.edges))
+        with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+              patch.object(ga, "_dijkstra", wraps=ga._dijkstra) as search,
+              patch.object(ga, "_restore_path", wraps=ga._restore_path) as restore):
+            self.assertEqual(ga.longest_selected_shortest_path(g, selected, direction="both"),
+                             ["a", "b", "c", "d"])
+            self.assertEqual(projection.call_count, 1)
+            self.assertEqual(search.call_count, len(selected) - 1)
+            self.assertEqual(restore.call_count, 1)
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
     def test_paths_filters_and_negative_cycles(self):
         edges = [("a", "r", "b"), ("a", "r", "c"), ("c", "r", "b"),
                  ("b", "r", "d"), ("d", "other", "a")]
