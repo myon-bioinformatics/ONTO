@@ -32,6 +32,7 @@ __all__ = [
     "bridges",
     "celf",
     "clique_count",
+    "centrality_ranking",
     "closeness_centrality",
     "collapse_reciprocal",
     "clustering_coefficient",
@@ -98,6 +99,7 @@ __all__ = [
     "relation_cycles",
     "rooted_tree",
     "same_community",
+    "shortest_path",
     "simrank",
     "speaker_listener_label_propagation",
     "strongly_connected_components",
@@ -755,6 +757,20 @@ def _multi_source_dijkstra(adj, starts):
     return _path_result(adj, dist, parent)
 
 
+def shortest_path(graph, start, goal, *, predicates=None, direction="out", weights=None):
+    """One shortest node path from start to goal, or None when unreachable.
+
+    The path uses the same projection and nonnegative costs as dijkstra.
+    Equal-cost routes keep that search's predecessor choice. The caller
+    does not receive an edge that the projection does not contain.
+    """
+    adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
+    _require_node(adj, start)
+    _require_node(adj, goal)
+    result = _dijkstra(adj, start)
+    return _restore_path(result["predecessor"], start, goal)
+
+
 def dijkstra(graph, start, *, predicates=None, direction="out", weights=None):
     """Nonnegative shortest distances and predecessors; unreachable = None.
 
@@ -1057,6 +1073,37 @@ def betweenness_centrality(graph, *, predicates=None, direction="out"):
     if direction == "both":
         scores = {node: value / 2 for node, value in scores.items()}
     return scores
+
+
+def centrality_ranking(scores, *, limit=None):
+    """Order a centrality map from high score to low, keeping ties.
+
+    Rank is one plus the number of nodes with a strictly higher score.
+    Nodes with the same score share that rank and then sort by id.
+    A positive limit keeps every node whose score is at least the score
+    of the node in that position, so a tie at the cutoff is not split.
+    Isolated nodes stay in the ranking when the score map includes them.
+    """
+    if not isinstance(scores, dict):
+        raise ValueError("scores must be a mapping")
+    rows = []
+    for node, score in scores.items():
+        if not isinstance(node, str) or node == "":
+            raise ValueError("score nodes must be nonempty ids")
+        rows.append((node, _number(score)))
+    rows.sort(key=lambda item: (-item[1], item[0]))
+    ranked = []
+    for node, score in rows:
+        rank = 1 + sum(1 for _, other in rows if other > score)
+        ranked.append({"node": node, "score": score, "rank": rank})
+    if limit is None:
+        return ranked
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise ValueError("limit must be a positive integer")
+    if not ranked:
+        return []
+    cutoff = ranked[min(limit, len(ranked)) - 1]["score"]
+    return [row for row in ranked if row["score"] >= cutoff]
 
 
 def closeness_centrality(graph, *, predicates=None, direction="out"):
