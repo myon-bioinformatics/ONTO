@@ -279,6 +279,61 @@ class GraphAlgorithmsTest(unittest.TestCase):
         )
         self.assertEqual(ga.shortest_path(model, "a", "d", direction="both"), ["a", "c", "d"])
 
+    def test_centrality_ranking_matches_strictly_higher_reference(self):
+        import random
+
+        def reference(scores, limit=None):
+            rows = sorted(((node, float(score)) for node, score in scores.items()),
+                          key=lambda item: (-item[1], item[0]))
+            ranked = [{"node": node, "score": score,
+                       "rank": 1 + sum(other > score for _, other in rows)}
+                      for node, score in rows]
+            if limit is None or not ranked:
+                return ranked
+            cutoff = ranked[min(limit, len(ranked)) - 1]["score"]
+            return [row for row in ranked if row["score"] >= cutoff]
+
+        rng = random.Random(701)
+        cases = [{}, {"z": -0.0, "a": 0.0, "b": -2, "c": 2, "d": 2, "e": -2},
+                 {str(i): 7 for i in range(12)}]
+        for count in range(1, 41):
+            ids = [f"n{i:03}" for i in range(count)]
+            rng.shuffle(ids)
+            cases.append({node: rng.choice((-10, -1.25, -0.0, 0, 0.0, 0.5, 5, 10, 10))
+                          for node in ids})
+        for scores in cases:
+            before = list(scores.items())
+            for limit in [None, *range(1, len(scores) + 3)]:
+                with self.subTest(size=len(scores), limit=limit):
+                    got, want = ga.centrality_ranking(scores, limit=limit), reference(scores, limit)
+                    self.assertEqual(got, want)
+                    # -0.0 and +0.0 tie but their individual output scores
+                    # preserve the supplied IEEE sign after float conversion.
+                    self.assertEqual([math.copysign(1, row["score"]) for row in got],
+                                     [math.copysign(1, row["score"]) for row in want])
+                    self.assertEqual(list(scores.items()), before)
+
+    def test_centrality_ranking_validation_and_cutoff(self):
+        for scores, message in (([], "scores must be a mapping"), ({"": 1}, "score nodes"),
+                                ({1: 1}, "score nodes"), ({"a": True}, "finite numeric"),
+                                ({"a": "1"}, "finite numeric"), ({"a": None}, "finite numeric"),
+                                ({"a": float("nan")}, "finite numeric"),
+                                ({"a": float("inf")}, "finite numeric"),
+                                ({"a": -float("inf")}, "finite numeric"),
+                                ({"a": 10 ** 1000}, "finite numeric")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                ga.centrality_ranking(scores, limit=0)  # score validation precedes limit validation
+        for scores in ({}, {"a": 1}):
+            for limit in (False, True, -1, 0, 1.0, "1", [], float("nan"), float("inf")):
+                with self.subTest(scores=scores, limit=limit), self.assertRaisesRegex(ValueError, "limit must be a positive integer"):
+                    ga.centrality_ranking(scores, limit=limit)
+        scores = {"e": -3, "d": 0, "b": 5, "a": 5, "c": 0}
+        self.assertEqual([row["rank"] for row in ga.centrality_ranking(scores)], [1, 1, 3, 3, 5])
+        self.assertEqual([row["node"] for row in ga.centrality_ranking(scores, limit=3)],
+                         ["a", "b", "c", "d"])
+        self.assertEqual(ga.centrality_ranking(scores, limit=100), ga.centrality_ranking(scores))
+        self.assertEqual(ga.centrality_ranking({}, limit=1), [])
+
     def test_similarity_links_triangles_core_and_coloring(self):
         g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "a"),
                            ("c", "r", "d"), ("b", "other", "a")])
