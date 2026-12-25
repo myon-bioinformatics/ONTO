@@ -25,7 +25,6 @@ def build(data):
         raise ValueError(findings)
     if graph_algorithms.relation_cycles(graph["edges"]):
         raise ValueError("Unexpected relation cycle")
-    labels = {node["id"]: node["label"] for node in data["nodes"]}
     items = [f"- {node['type']}: {node['label']}" for node in data["nodes"]]
     return "# 架空のSNS短文攻略事例\n\n" + "\n".join(items) + "\n\n評価：未実測\n"
 

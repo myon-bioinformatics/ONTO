@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "formal/**"
-      - "ontology.py"
+      - "ontolib/ontology.py"
       - "tests/test_formal_graph_projection.py"
       - "examples/rdf-statements.toon"
       - ".github/workflows/lean-verification.yml"
@@ -12,7 +12,7 @@ on:
     branches: [main]
     paths:
       - "formal/**"
-      - "ontology.py"
+      - "ontolib/ontology.py"
       - "tests/test_formal_graph_projection.py"
       - "examples/rdf-statements.toon"
       - ".github/workflows/lean-verification.yml"
