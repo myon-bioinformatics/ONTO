@@ -65,6 +65,20 @@ class SharedJUnitHandoffTests(unittest.TestCase):
         self.assertNotIn("def _run(", script)
         self.assertIn("check=True", script)
         self.assertEqual(job.count("scripts/ci_checks.py consumer-junit"), 1)
+        # 🐺🎭 the suite runs under the sentinel and its observation is gated on declared propositions
+        self.assertIn("--report-json build/sentinel/sentinel.json --facts-json build/sentinel/sentinel-facts.json\n"
+                      '          --require "finishes=timed_out == false" --require "not_hung=hung == false"\n'
+                      '          --expect "keeps_talking=longest_silence_seconds < 300" --\n'
+                      "          uv run --no-project python -S scripts/ci_checks.py consumer-junit\n", job)
+        self.assertEqual(job.count("myon-bioinformatics/myon-bioinformatics/.github/actions/sentinel@main"), 2)
+        gate = job.split("name: Gate and preserve the suite observation", 1)[1].split("- name:", 1)[0]
+        for expected in ("if: ${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}",
+                         "stage: gate", "artifact: sentinel-py${{ matrix.python }}"):
+            self.assertIn(expected, gate)
+        self.assertNotIn("continue-on-error", gate)
+        self.assertNotIn("always()", gate)
+        self.assertNotIn("--exit-mode", job)
+        self.assertNotIn("|| true", job)
         self.assertEqual(script.count('"-m", "pytest"'), 1)
         self.assertIn('"-I", "-m", "pytest", "--import-mode=append"', script)
         self.assertNotIn("unittest discover", job)
