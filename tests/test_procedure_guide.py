@@ -1,13 +1,12 @@
 import copy
 import importlib.util
-import json
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SAMPLE = ROOT / "examples/procedure-guide/housing-contract.json"
+SAMPLE = ROOT / "examples/procedure-guide/housing-contract.toon"
 _GUIDE_SPEC = importlib.util.spec_from_file_location("onto_procedure_guide", SAMPLE.with_name("build_guide.py"))
 _GUIDE = importlib.util.module_from_spec(_GUIDE_SPEC)
 _GUIDE_SPEC.loader.exec_module(_GUIDE)
@@ -16,7 +15,7 @@ render = _GUIDE.render
 
 class ProcedureGuideTests(unittest.TestCase):
     def sample(self):
-        return json.loads(SAMPLE.read_text(encoding="utf-8"))
+        return _GUIDE.load(SAMPLE)
 
     def test_guide_and_unverified_status(self):
         output = render(self.sample())

@@ -1,13 +1,17 @@
 """Build a guide from independent fictional ontology data (stdlib + ONTO)."""
-import json
 from pathlib import Path
+import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from ontolib import graph_algorithms, ontology
 
-DATA = Path(__file__).with_name("case.json")
+# 📜 Ironmate's TOON reader as vendored beside onto.py (vendor.lock.json), loaded through the vendored cli_args
+TOON = runpy.run_path(str(ROOT / "vendor/cli_args.py"))["load_vendored"](
+    "onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
+
+DATA = Path(__file__).with_name("case.toon")
 
 def build(data):
     if data.get("synthetic") is not True or data.get("source") != "independent-fiction":
@@ -25,9 +29,12 @@ def build(data):
     items = [f"- {node['type']}: {node['label']}" for node in data["nodes"]]
     return "# 架空のSNS短文攻略事例\n\n" + "\n".join(items) + "\n\n評価：未実測\n"
 
+def load():
+    """📜 The fictional case from its TOON original."""
+    return TOON.parse_toon(DATA.read_text(encoding="utf-8"))
+
 def main():
-    data = json.loads(DATA.read_text(encoding="utf-8"))
-    print(build(data), end="")
+    print(build(load()), end="")
 
 if __name__ == "__main__":
     main()

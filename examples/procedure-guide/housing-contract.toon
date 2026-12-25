@@ -1,0 +1,112 @@
+schema: onto.procedure-guide.v1
+case_id: CASE-001
+title: 法人契約から個人契約への切替（匿名化教材）
+privacy:
+  classification: public-synthetic
+  source: 抽象化した手続きの学習例
+  raw_records_included: false
+vocabulary:
+  performs[2]:
+    - [1]: Actor
+    - Task
+  responsible_for[2]:
+    - [1]: Organization
+    - Task
+  requires[2]:
+    - [1]: Task
+    - Document
+  precedes[2]:
+    - [1]: Task
+    - Task
+  supported_by[2]:
+    - [1]: Task
+    - Evidence
+  subject_to[2]:
+    - [1]: Task
+    - Deadline
+nodes[18]:
+  - id: actor-a
+    type: Actor
+    name: 申請者A
+  - id: org-b
+    type: Organization
+    name: 窓口組織B
+  - id: org-c
+    type: Organization
+    name: 旧契約組織C
+  - id: notice
+    type: Task
+    name: 📢 旧契約の通知
+    status: reported-done
+  - id: commitment
+    type: Task
+    name: ✋ 必要書類の提出
+    status: done
+  - id: application
+    type: Task
+    name: 📱 オンライン申込
+    status: done
+  - id: screening
+    type: Task
+    name: 🔍 入居審査
+    status: reported-approved
+  - id: certificate
+    type: Task
+    name: 📄 証明書の準備
+    status: done
+  - id: explanation
+    type: Task
+    name: 💬 重要事項説明と署名
+    status: done
+  - id: payment
+    type: Task
+    name: 💴 振込操作
+    status: done-receipt-unverified
+  - id: report
+    type: Task
+    name: ☎️ 完了報告
+    status: done
+  - id: switch
+    type: Task
+    name: ⏳ 契約切替の確認
+    status: unverified
+  - id: identity
+    type: Document
+    name: 🪪 本人確認書類
+  - id: residence
+    type: Document
+    name: 📄 自治体発行の住民票の写し
+  - id: seal
+    type: Document
+    name: 🔴 印鑑
+  - id: e-notice
+    type: Evidence
+    name: 会社側から通知実施の連絡（原本非収録）
+  - id: e-screening
+    type: Evidence
+    name: 審査通過の連絡（原本非収録）
+  - id: deadline
+    type: Deadline
+    name: 切替予定日（相対・日付非収録）
+edges[18]{source,relation,target}:
+  notice,precedes,commitment
+  commitment,precedes,application
+  application,precedes,screening
+  screening,precedes,certificate
+  certificate,precedes,explanation
+  explanation,precedes,payment
+  payment,precedes,report
+  report,precedes,switch
+  actor-a,performs,application
+  actor-a,performs,explanation
+  org-c,responsible_for,notice
+  org-b,responsible_for,screening
+  application,requires,identity
+  explanation,requires,residence
+  explanation,requires,seal
+  notice,supported_by,e-notice
+  screening,supported_by,e-screening
+  switch,subject_to,deadline
+expected_links[2]{source,relation,target}:
+  notice,supported_by,e-notice
+  screening,supported_by,e-screening

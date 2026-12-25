@@ -57,7 +57,7 @@ python -S -m unittest discover -s tests -p test_formal_graph_projection.py -v
 端点ノード、固定 label と `properties.term`、入力を変更しないことを確認する。
 この層だけでは `.n3()` 変換や RDF パーサーを検証したことにはならない。
 
-8 statement の原本は [`examples/rdf-statements.json`](../examples/rdf-statements.json)
+8 statement の原本は [`examples/rdf-statements.toon`](../examples/rdf-statements.toon)
 に置く。`onto-rdf-statements/1` の `triples` は、subject・predicate・object の順に
 N3 token を並べた配列である。利用側の接続テストもこのデータを読み、ONTO の
 テストモジュールを実行・import しない。データの取得元 commit は利用側で記録する。

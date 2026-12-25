@@ -1,10 +1,15 @@
-import json
 from pathlib import Path
 import unittest
 
+from _cli import cli_args
+
+ROOT = Path(__file__).resolve().parents[1]
+# 📜 Ironmate's TOON reader as vendored beside onto.py (vendor.lock.json)
+toon = cli_args.load_vendored("onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
+
 class GuideRelationsTest(unittest.TestCase):
     def setUp(self):
-        self.data = json.loads((Path(__file__).resolve().parents[1] / "examples/social-strategy/relation-candidates.json").read_text(encoding="utf-8"))
+        self.data = toon.parse_toon((ROOT / "examples/social-strategy/relation-candidates.toon").read_text(encoding="utf-8"))
 
     def test_unique_vocabulary(self):
         ids = [r["id"] for r in self.data["relations"]]

@@ -1,0 +1,11 @@
+schema: onto-rdf-statements/1
+id: canonical-directed-terms
+triples[8]:
+  - [3]: "<urn:a>","<urn:related>","<urn:b>"
+  - [3]: "<urn:a>","<urn:opposed>","<urn:b>"
+  - [3]: "<urn:b>","<urn:related>","<urn:a>"
+  - [3]: "<urn:a>","<urn:related>","<urn:a>"
+  - [3]: "<urn:a>","<urn:value>","\"urn:b\""
+  - [3]: "<urn:a>","<urn:value>","\"label\"@en"
+  - [3]: "<urn:a>","<urn:value>","\"label\"@ja"
+  - [3]: "<urn:a>","<urn:value>","\"7\"^^<http://www.w3.org/2001/XMLSchema#integer>"

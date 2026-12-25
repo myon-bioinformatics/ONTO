@@ -1,6 +1,11 @@
 """Select hypothetical editing operations from explicit observations."""
-import json
 from pathlib import Path
+import runpy
+
+ROOT = Path(__file__).resolve().parents[2]
+# 📜 Ironmate's TOON reader as vendored beside onto.py (vendor.lock.json), loaded through the vendored cli_args
+TOON = runpy.run_path(str(ROOT / "vendor/cli_args.py"))["load_vendored"](
+    "onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
 
 def select(data, features, conditions):
     if data.get("synthetic") is not True or data.get("evaluation_status") != "unverified":
@@ -12,4 +17,4 @@ def select(data, features, conditions):
     return {"status": "hypothesis" if matches else "unknown", "rules": matches}
 
 def load():
-    return json.loads(Path(__file__).with_name("editing-rules.json").read_text(encoding="utf-8"))
+    return TOON.parse_toon(Path(__file__).with_name("editing-rules.toon").read_text(encoding="utf-8"))

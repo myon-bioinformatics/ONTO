@@ -1,5 +1,4 @@
 """Regression tests for independently fictional social strategy fixture."""
-import json
 from pathlib import Path
 import sys
 import unittest
@@ -8,11 +7,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "examples" / "social-strategy"))
 import build_guide
 
-DATA = Path(build_guide.__file__).with_name("case.json")
 
 class TestSocialStrategy(unittest.TestCase):
     def fixture(self):
-        return json.loads(DATA.read_text(encoding="utf-8"))
+        return build_guide.load()
 
     def test_valid_graph_and_unverified_claim(self):
         rendered = build_guide.build(self.fixture())

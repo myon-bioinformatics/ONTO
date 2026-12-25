@@ -1,14 +1,18 @@
 """Generate an anonymized Markdown procedure guide from an ONTO vocabulary graph.
 
-Run: python -S examples/procedure-guide/build_guide.py examples/procedure-guide/housing-contract.json
+Run: python -S examples/procedure-guide/build_guide.py examples/procedure-guide/housing-contract.toon
 """
-import json
+import runpy
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from ontolib import graph_algorithms, knowledgegraph, ontology
+
+# 📜 Ironmate's TOON reader as vendored beside onto.py (vendor.lock.json), loaded through the vendored cli_args
+TOON = runpy.run_path(str(ROOT / "vendor/cli_args.py"))["load_vendored"](
+    "onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
 
 ALLOWED = {"reported-done", "done", "reported-approved", "done-receipt-unverified", "unverified"}
 SENSITIVE_KEYS = {"address", "email", "phone", "full_name", "bank_account", "raw_message", "line_id"}
@@ -52,12 +56,16 @@ def render(data):
     return "\n".join(lines)
 
 
+def load(path):
+    """📜 The case graph from its TOON original."""
+    return TOON.parse_toon(Path(path).read_text(encoding="utf-8"))
+
+
 def main(argv=None):
     args = sys.argv[1:] if argv is None else argv
     if len(args) != 1:
-        raise SystemExit("Usage: build_guide.py GRAPH.json")
-    data = json.loads(Path(args[0]).read_text(encoding="utf-8"))
-    print(render(data), end="")
+        raise SystemExit("Usage: build_guide.py GRAPH.toon")
+    print(render(load(args[0])), end="")
 
 
 if __name__ == "__main__":
