@@ -14,7 +14,7 @@ evaluation:
   measures[6]: degree,closeness,harmonic,betweenness,pagerank,eigenvector
   describes: ontology-repository datasets after centrality and the other stored measures
   containment: containment graphs are linked to the generic algorithms that run on the graph alone
-graphs[351]:
+graphs[354]:
   - name: onto-family
     repository: myon-bioinformatics/ONTO
     commit: 8a7a2877305d2c0d288da0030e6361c275044459
@@ -49967,4 +49967,43 @@ graphs[351]:
       approach,couples,flux
       flux,couples,gate
       gate,couples,fare
+    form: native
+  - name: "simulation:ffss-stave-frame"
+    repository: myon-bioinformatics/FluidFullSpeedSimulation
+    commit: 6192e8071f532203e05ca4d239b30bc926810eba
+    path: examples/simulation-model-graph.toon
+    note: stave_church_sim
+    nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      stone,Part,stone,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+      beam,Part,beam,2,1,2,1,0.4864864864663595,0.7071067811842235
+      post,Part,post,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+    edges[2]{source,kind,target}:
+      stone,couples,beam
+      beam,couples,post
+    form: native
+  - name: "simulation:ffss-stave-wall"
+    repository: myon-bioinformatics/FluidFullSpeedSimulation
+    commit: 6192e8071f532203e05ca4d239b30bc926810eba
+    path: examples/simulation-model-graph.toon
+    note: stave_church_sim
+    nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      board,Part,board,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+      seam,Part,seam,2,1,2,1,0.4864864864663595,0.7071067811842235
+      scale,Part,scale,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+    edges[2]{source,kind,target}:
+      board,couples,seam
+      scale,couples,seam
+    form: native
+  - name: "simulation:ffss-stave-roof"
+    repository: myon-bioinformatics/FluidFullSpeedSimulation
+    commit: 6192e8071f532203e05ca4d239b30bc926810eba
+    path: examples/simulation-model-graph.toon
+    note: stave_church_sim
+    nodes[3]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      snow,Part,snow,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+      pitch,Part,pitch,2,1,2,1,0.4864864864663595,0.7071067811842235
+      friction,Part,friction,1,0.6666666666666666,1.5,0,0.25675675676682014,0.5000000000016432
+    edges[2]{source,kind,target}:
+      snow,couples,pitch
+      pitch,couples,friction
     form: native
