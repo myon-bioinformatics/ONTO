@@ -1,4 +1,4 @@
-"""Registered ontology graphs keep their edges and the scores measured from them."""
+"""Ontology-repository datasets keep their graph edges and the scores measured from them."""
 from __future__ import annotations
 
 import math
@@ -36,7 +36,7 @@ class OntologyRegistryGraphTests(unittest.TestCase):
         self.assertEqual(record["schema"], "onto.ontology-registry-graph/1")
         self.assertEqual(record["evaluation"]["direction"], "both")
         self.assertEqual(tuple(record["evaluation"]["measures"]), MEASURES)
-        self.assertEqual(record["evaluation"]["max_iterations"], 5000)
+        self.assertEqual(record["evaluation"]["max_iterations"], 20000)
         repositories = {row["repository"] for row in record["source"]["repositories"]}
         self.assertEqual(
             repositories,
@@ -49,16 +49,22 @@ class OntologyRegistryGraphTests(unittest.TestCase):
         )
         names = [graph["name"] for graph in record["graphs"]]
         self.assertEqual(len(names), len(set(names)))
-        self.assertEqual(len(names), 20)
+        self.assertEqual(len(names), 348)
         for expected in (
             "onto-family",
             "onto-food-ontology",
+            "onto:examples/food-shapes.ttl",
+            "onto:examples/portfolio-page-graph.toon",
             "taxontoy-relations",
             "taxontoy-repos",
+            "taxontoy:taxolib/emoji-moods.toon",
+            "topontology:tests/fixtures/graph.json",
             "otl-audit",
             "otl-concepts-20261115",
             "otl-lexical-gender",
             "otl-pokedex",
+            "ontautology:examples/wave-profiles.json",
+            "simulation:ffss-sir",
         ):
             self.assertIn(expected, names)
         for item in record["graphs"]:
