@@ -1,0 +1,26 @@
+schema: editing-rules/1
+synthetic: true
+evaluation_status: unverified
+dimensions[11]: goal,audience,register,lexicon,syntax,information_structure,rhythm,humor,publication_structure,risk,evaluation
+rules[11]{id,feature,condition,operation,criterion,status}:
+  R1,multiple_topics,general_audience,split_topics,focus,hypothesis
+  R2,technical_terms,general_audience,simplify_terms,clarity,hypothesis
+  R3,original_wordplay,humor,preserve_wordplay,originality,hypothesis
+  R4,long_setup,humor,shorten_setup,rhythm,hypothesis
+  R5,unsupported_intent,public,separate_fact_inference,accuracy,hypothesis
+  R6,identifying_detail,public,replace_with_independent_fiction,privacy,hypothesis
+  R7,redundancy,brevity,remove_redundancy,brevity,hypothesis
+  R8,weak_contrast,humor,introduce_contrast,humor,hypothesis
+  R9,flat_ending,humor,add_punchline,humor,hypothesis
+  R10,dense_sentence,clarity,split_sentence,clarity,hypothesis
+  R11,technical_terms,expert_audience,preserve_terms,precision,hypothesis
+examples[3]:
+  - input: 冷蔵庫を何度も開けているけど、食べ物が増えるわけではない。
+    operation: remove_redundancy
+    output: 冷蔵庫を何度開けても食べ物は増えない。
+  - input: 冷蔵庫を何度開けても食べ物は増えない。
+    operation: introduce_metaphor
+    output: 冷蔵庫をリロードしても在庫は増えない。
+  - input: 冷蔵庫をリロードしても在庫は増えない。
+    operation: add_punchline
+    output: 冷蔵庫をリロードしても在庫は増えない。不具合だろ。

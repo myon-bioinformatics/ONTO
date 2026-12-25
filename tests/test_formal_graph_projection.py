@@ -14,14 +14,19 @@ from unittest.mock import patch
 
 from ontolib import ontology
 
+from _cli import cli_args
+
 try:
     from rdflib import BNode, Graph, Literal, URIRef, XSD
 except ModuleNotFoundError:
     Graph = None
 
 
-FIXTURE = Path(__file__).resolve().parents[1] / "examples/rdf-statements.json"
-TRIPLES = tuple(tuple(row) for row in json.loads(FIXTURE.read_text(encoding="utf-8"))["triples"])
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "examples/rdf-statements.toon"
+# 📜 Ironmate's TOON reader as vendored beside onto.py (vendor.lock.json)
+toon = cli_args.load_vendored("onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
+TRIPLES = tuple(tuple(row) for row in toon.parse_toon(FIXTURE.read_text(encoding="utf-8"))["triples"])
 
 
 def relationship_triples(view):

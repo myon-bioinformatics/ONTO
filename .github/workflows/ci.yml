@@ -29,7 +29,7 @@ jobs:
         with:
           candidate-versions: "3.12"
           case: >-
-            {"script":"examples/procedure-guide/build_guide.py","args":["examples/procedure-guide/housing-contract.json"]}
+            {"script":"examples/procedure-guide/build_guide.py","args":["examples/procedure-guide/housing-contract.toon"]}
 
   consumer:
     if: github.event.schedule != '43 0-19,21-23 * * *'

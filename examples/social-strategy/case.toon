@@ -1,0 +1,43 @@
+schema: onto-guide-case/1
+synthetic: true
+source: independent-fiction
+evaluation_status: unverified
+vocabulary:
+  appliesTo[2]:
+    - [1]: Strategy
+    - Context
+  targets[2]:
+    - [1]: Strategy
+    - Goal
+  constrainedBy[2]:
+    - [1]: Strategy
+    - Constraint
+  assessedBy[2]:
+    - [1]: Strategy
+    - Evaluation
+nodes[6]:
+  - id: "goal:clarity"
+    type: Goal
+    label: 短文を読みやすくする
+  - id: "context:fictional-post"
+    type: Context
+    label: 架空の短文投稿環境
+  - id: "strategy:contrast"
+    type: Strategy
+    label: 対比・簡潔さ・オチ
+  - id: "constraint:privacy"
+    type: Constraint
+    label: 推測による個人・居住地特定を防ぐ
+  - id: "constraint:claims"
+    type: Constraint
+    label: 根拠のない断定を避ける
+  - id: "evaluation:pending"
+    type: Evaluation
+    label: 未実測
+    status: unverified
+edges[5]{source,relation,target}:
+  "strategy:contrast",appliesTo,"context:fictional-post"
+  "strategy:contrast",targets,"goal:clarity"
+  "strategy:contrast",constrainedBy,"constraint:privacy"
+  "strategy:contrast",constrainedBy,"constraint:claims"
+  "strategy:contrast",assessedBy,"evaluation:pending"

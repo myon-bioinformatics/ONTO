@@ -6,7 +6,7 @@ on:
       - "formal/**"
       - "ontology.py"
       - "tests/test_formal_graph_projection.py"
-      - "examples/rdf-statements.json"
+      - "examples/rdf-statements.toon"
       - ".github/workflows/lean-verification.yml"
   push:
     branches: [main]
@@ -14,7 +14,7 @@ on:
       - "formal/**"
       - "ontology.py"
       - "tests/test_formal_graph_projection.py"
-      - "examples/rdf-statements.json"
+      - "examples/rdf-statements.toon"
       - ".github/workflows/lean-verification.yml"
 
 permissions:
