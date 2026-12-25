@@ -131,6 +131,8 @@ ranked = centrality_ranking(scores["scores"], limit=2)
 minimal = transitive_reduction(graph, "narrower")
 ```
 
+`longest_selected_shortest_path(graph, nodes, direction="both")` は選んだノードの順序に沿う組の単位辺コスト最短経路を比較し、最長の経路を一つ返します。同じ長さなら先に現れた組と既存 Dijkstra の経路を維持し、到達できる組がなければ `None` です。投影は一回、探索は出発ノードごとに一回とし、グラフを変更せず結果の永続キャッシュも持ちません。
+
 公開関数一覧は実装の `__all__` を正本とします。
 方向・述語の投影、重みと容量の契約、非到達の None、反復の収束、
 近似・スコアと論理的真偽の違いを明示します。推移簡約は選択した DAG の

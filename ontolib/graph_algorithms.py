@@ -79,6 +79,7 @@ __all__ = [
     "katz_walk_score",
     "label_propagation",
     "link_scores",
+    "longest_selected_shortest_path",
     "louvain",
     "maximal_cliques",
     "maximum_clique",
@@ -769,6 +770,32 @@ def shortest_path(graph, start, goal, *, predicates=None, direction="out", weigh
     _require_node(adj, goal)
     result = _dijkstra(adj, start)
     return _restore_path(result["predecessor"], start, goal)
+
+
+def longest_selected_shortest_path(graph, nodes, *, predicates=None, direction="out"):
+    """Longest shortest unit-cost path among ordered pairs of selected nodes.
+
+    Each earlier node is a source for the later nodes, as in nested calls to
+    shortest_path without weights. Unreachable pairs are ignored; equal
+    lengths retain the first pair and the same Dijkstra predecessor choices.
+    One projection and one search per source suffice. No result is cached.
+    """
+    selected = tuple(nodes)
+    if len(selected) < 2:
+        return None
+    adj = _adjacency(graph, predicates, direction, nonnegative=True)
+    for node in selected:
+        _require_node(adj, node)
+    best_distance = -1
+    chosen = None
+    for index, left in enumerate(selected[:-1]):
+        result = _dijkstra(adj, left)
+        for right in selected[index + 1:]:
+            distance = result["distance"][right]
+            if distance is not None and distance > best_distance:
+                best_distance = distance
+                chosen = (result["predecessor"], left, right)
+    return _restore_path(*chosen) if chosen is not None else None
 
 
 def dijkstra(graph, start, *, predicates=None, direction="out", weights=None):
