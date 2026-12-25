@@ -37,12 +37,15 @@ class SimulationModelGraphTests(unittest.TestCase):
         self.assertEqual(record["evaluation"]["direction"], "both")
         self.assertEqual(tuple(record["evaluation"]["measures"]), MEASURES)
         self.assertEqual(record["evaluation"]["max_iterations"], 5000)
-        self.assertEqual(len(record["graphs"]), 230)
+        self.assertEqual(len(record["graphs"]), 233)
         names = [graph["name"] for graph in record["graphs"]]
         self.assertEqual(len(names), len(set(names)))
         self.assertIn("ffss-sir", names)
         self.assertIn("ffss-maxwell", names)
         self.assertIn("ffss-money", names)
+        self.assertIn("ffss-boot", names)
+        self.assertIn("ffss-line-hop", names)
+        self.assertIn("ffss-ic-card", names)
         for item in record["graphs"]:
             built = kg.build_graph(item["nodes"], item["edges"], schema=record["schema"])
             self.assertEqual(built["schema"], "onto.simulation-model-graph/1")

@@ -14,7 +14,7 @@ evaluation:
   measures[6]: degree,closeness,harmonic,betweenness,pagerank,eigenvector
   describes: ontology-repository datasets after centrality and the other stored measures
   containment: containment graphs are linked to the generic algorithms that run on the graph alone
-graphs[348]:
+graphs[351]:
   - name: onto-family
     repository: myon-bioinformatics/ONTO
     commit: 8a7a2877305d2c0d288da0030e6361c275044459
@@ -49921,3 +49921,50 @@ graphs[348]:
         radius: 2
         louvain_modularity: 0
         maximal_cliques: 0
+  - name: "simulation:ffss-boot"
+    repository: myon-bioinformatics/FluidFullSpeedSimulation
+    commit: 78715b994e28702605cefd70defbe07191b767f5
+    path: examples/simulation-model-graph.toon
+    note: situation_transition_sim
+    nodes[4]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      power,Part,power,1,0.5,1.8333333333333333,0,0.17543859648432542,0.37174803446211163
+      cpu,Part,cpu,2,0.75,2.5,2,0.32456140351567453,0.6015009550063547
+      memory,Part,memory,2,0.75,2.5,2,0.32456140351567453,0.6015009550063547
+      desktop,Part,desktop,1,0.5,1.8333333333333333,0,0.17543859648432542,0.37174803446211163
+    edges[3]{source,kind,target}:
+      power,couples,cpu
+      cpu,couples,memory
+      memory,couples,desktop
+    form: native
+  - name: "simulation:ffss-line-hop"
+    repository: myon-bioinformatics/FluidFullSpeedSimulation
+    commit: 78715b994e28702605cefd70defbe07191b767f5
+    path: examples/simulation-model-graph.toon
+    note: situation_transition_sim
+    nodes[5]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      phone,Part,phone,1,0.4,2.0833333333333335,0,0.13452702702211106,0.28867513460894495
+      wifi,Part,wifi,2,0.5714285714285714,2.8333333333333335,3,0.2459459459557779,0.5000000000000026
+      fiber,Part,fiber,2,0.6666666666666666,3,4,0.23905405404422214,0.5773502691754893
+      server,Part,server,2,0.5714285714285714,2.8333333333333335,3,0.24594594595577796,0.5000000000000026
+      screen,Part,screen,1,0.4,2.0833333333333335,0,0.13452702702211108,0.2886751346089449
+    edges[4]{source,kind,target}:
+      phone,couples,wifi
+      wifi,couples,fiber
+      fiber,couples,server
+      server,couples,screen
+    form: native
+  - name: "simulation:ffss-ic-card"
+    repository: myon-bioinformatics/FluidFullSpeedSimulation
+    commit: 78715b994e28702605cefd70defbe07191b767f5
+    path: examples/simulation-model-graph.toon
+    note: situation_transition_sim
+    nodes[4]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+      approach,Part,approach,1,0.5,1.8333333333333333,0,0.17543859648432542,0.37174803446211163
+      flux,Part,flux,2,0.75,2.5,2,0.32456140351567453,0.6015009550063547
+      gate,Part,gate,2,0.75,2.5,2,0.32456140351567453,0.6015009550063547
+      fare,Part,fare,1,0.5,1.8333333333333333,0,0.17543859648432542,0.37174803446211163
+    edges[3]{source,kind,target}:
+      approach,couples,flux
+      flux,couples,gate
+      gate,couples,fare
+    form: native
