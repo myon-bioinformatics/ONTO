@@ -47,6 +47,8 @@ def load_cases_and_docs(queryu_root: Path, results: Path, *, strict: bool = True
     # Reuse QueRyu's public fixture/loader rather than reimplementing the Aoi schema.
     import importlib.util
     path = queryu_root / "queryulib" / "suggest.py"
+    if str(queryu_root) not in sys.path:  # suggest.py imports QueRyu's own root module (queryu.py)
+        sys.path.insert(0, str(queryu_root))
     spec = importlib.util.spec_from_file_location("onto_evaluation_suggest", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

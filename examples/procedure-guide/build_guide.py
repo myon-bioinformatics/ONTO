@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from ontolib import graph_algorithms, knowledgegraph, ontology
+from ontolib import graph_algorithms, ontology, relation_mermaid
 
 # 📜 Ironmate's TOON reader as vendored beside onto.py (vendor.lock.json), loaded through the vendored cli_args
 TOON = runpy.run_path(str(ROOT / "vendor/cli_args.py"))["load_vendored"](
@@ -51,7 +51,7 @@ def render(data):
     for edge in data["edges"]:
         if edge["relation"] == "requires":
             lines.append(f"- {nodes[edge['source']]['name']} → {nodes[edge['target']]['name']}")
-    lines.extend(["", "## 知識グラフ", "", knowledgegraph.graph_mermaid(data).strip(), "",
+    lines.extend(["", "## 知識グラフ", "", relation_mermaid.graph_mermaid(data).strip(), "",
                   "※状態の記録は契約の法的効力・受領・切替完了を証明しません。", ""])
     return "\n".join(lines)
 

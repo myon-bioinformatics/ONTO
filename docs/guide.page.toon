@@ -52,9 +52,9 @@ blocks[3]:
                   output,"from ontolib import ontology\nontology.violations(graph, vocabulary)"
               - type: card
                 title: 🕸 グラフ描画・演算（ONTO）
-                text: 辞書形式の描画はknowledgegraph、順序・循環はgraph_algorithmsの正本を利用します。
+                text: 辞書形式の描画はDRAgoWingのrelation_mermaid（ontolibに固定版）、順序・循環はgraph_algorithmsの正本を利用します。
                 blocks[1]{type,text}:
-                  output,"from ontolib import graph_algorithms, knowledgegraph\nknowledgegraph.graph_mermaid(graph, focus='A')\ngraph_algorithms.topological_order(graph['edges'])\ngraph_algorithms.relation_cycles(graph['edges'])"
+                  output,"from ontolib import graph_algorithms, relation_mermaid\nrelation_mermaid.graph_mermaid(graph, focus='A')\ngraph_algorithms.topological_order(graph['edges'])\ngraph_algorithms.relation_cycles(graph['edges'])"
               - type: card
                 title: ✂️ グラフを切り出してマスク
                 text: 値を取得しないグラフ操作。意図的な負例は元データを変更しません。
