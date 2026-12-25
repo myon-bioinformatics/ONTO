@@ -1093,9 +1093,14 @@ def centrality_ranking(scores, *, limit=None):
         rows.append((node, _number(score)))
     rows.sort(key=lambda item: (-item[1], item[0]))
     ranked = []
-    for node, score in rows:
-        rank = 1 + sum(1 for _, other in rows if other > score)
+    previous = None
+    for position, (node, score) in enumerate(rows, 1):
+        # The sorted order makes each score group contiguous. Its first
+        # position is the competition rank; equal scores retain that rank.
+        if position == 1 or score != previous:
+            rank = position
         ranked.append({"node": node, "score": score, "rank": rank})
+        previous = score
     if limit is None:
         return ranked
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
