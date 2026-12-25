@@ -1,0 +1,84 @@
+schema: onto.portfolio-page-graph/1
+source:
+  repository: myon-bioinformatics/myon-bioinformatics.github.io
+  commit: b514bd59dd7c0627c16e98532b437eea89fe43d0
+  pages[2]: /,/tools/
+  input: "published links, including deferred tool views; world internals stay with worlds"
+evaluation:
+  projection: undirected
+  direction: both
+  measures[6]: degree,closeness,harmonic,betweenness,pagerank,eigenvector
+  describes: navigation among these pages
+nodes[19]{id,type,name,degree,closeness,harmonic,betweenness,pagerank,eigenvector}:
+  front,Page,トップ,18,1,18,46.449999999999996,0.16628371200133166,0.4462497198079828
+  tools,Page,ツール画面,19,1,18,46.449999999999996,0.16628371200133166,0.4462497198079828
+  better-than-word,Page,📝 文書生成工房,15,0.8571428571428571,16.5,25.75,0.1379418190208522,0.39903904158786513
+  chat,Page,💬 横断チャット,4,0.5625,11,0.2,0.03973407582913975,0.18941018704501844
+  etch-sketch,Page,✏️ バーチャル・マジックスケッチ,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  honesty,Page,🪞 セルフ正直工房,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  listen-compose,Page,🎵 音楽工房,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  maps,Page,📍 地図URL・座標ピン留め,4,0.5625,11,0.2,0.03973407582913975,0.18941018704501844
+  model-studio,Page,🧊 3D工房,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  molecule,Page,⚛️ 分子ビューア,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  motion,Page,🎬 動画・GIF工房,4,0.5625,11,0.2,0.03973407582913975,0.18941018704501844
+  pdf-studio,Page,📄 PDF工房,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  pyramid-sort-wave,Page,🔺 ピラミッドソート・ウェーブ,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  search,Page,⚖️ 多角的判断工房,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  simplex-cells,Page,🧮 表作成工房,2,0.5294117647058824,10,0,0.023599309643458907,0.11432601598600992
+  simulation,Page,🪄 シミュレーション工房,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  slide-studio,Page,📽️ 画像・スライド工房,2,0.5294117647058824,10,0,0.023599309643458907,0.11432601598600992
+  tetris-board,Page,🧱 テトリス風盤面,3,0.5454545454545454,10.5,0,0.03141601272193943,0.16544150337186084
+  worlds,Page,🪐 仮想・拡張エリア,6,0.5806451612903226,11.5,0.75,0.04892978298275306,0.18711433755878817
+edges[52]{source,kind,target}:
+  chat,links,better-than-word
+  etch-sketch,links,better-than-word
+  front,links,better-than-word
+  front,links,chat
+  front,links,etch-sketch
+  front,links,honesty
+  front,links,listen-compose
+  front,links,maps
+  front,links,model-studio
+  front,links,molecule
+  front,links,motion
+  front,links,pdf-studio
+  front,links,pyramid-sort-wave
+  front,links,search
+  front,links,simplex-cells
+  front,links,simulation
+  front,links,slide-studio
+  front,links,tetris-board
+  front,links,worlds
+  honesty,links,better-than-word
+  listen-compose,links,better-than-word
+  maps,links,better-than-word
+  model-studio,links,better-than-word
+  molecule,links,better-than-word
+  motion,links,better-than-word
+  pdf-studio,links,better-than-word
+  pyramid-sort-wave,links,better-than-word
+  search,links,better-than-word
+  simulation,links,better-than-word
+  tetris-board,links,better-than-word
+  tools,links,better-than-word
+  tools,links,chat
+  tools,links,etch-sketch
+  tools,links,front
+  tools,links,honesty
+  tools,links,listen-compose
+  tools,links,maps
+  tools,links,model-studio
+  tools,links,molecule
+  tools,links,motion
+  tools,links,pdf-studio
+  tools,links,pyramid-sort-wave
+  tools,links,search
+  tools,links,simplex-cells
+  tools,links,simulation
+  tools,links,slide-studio
+  tools,links,tetris-board
+  tools,links,worlds
+  worlds,links,chat
+  worlds,links,maps
+  worlds,links,motion
+  worlds,links,tools
