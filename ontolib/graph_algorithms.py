@@ -1075,12 +1075,15 @@ def _unweighted(adj, start):
     while queue:
         node = queue.popleft()
         order.append(node)
+        # Each neighbour shares this distance and the number of paths to node.
+        next_distance, node_sigma = dist[node] + 1, sigma[node]
         for other in adj[node]:
-            if other not in dist:
-                dist[other], sigma[other], parents[other] = dist[node] + 1, 0, []
+            seen_distance = dist.get(other)
+            if seen_distance is None:
+                dist[other], sigma[other], parents[other] = next_distance, node_sigma, [node]
                 queue.append(other)
-            if dist[other] == dist[node] + 1:
-                sigma[other] += sigma[node]
+            elif seen_distance == next_distance:
+                sigma[other] += node_sigma
                 parents[other].append(node)
     return dist, sigma, parents, order
 
@@ -1093,8 +1096,9 @@ def betweenness_centrality(graph, *, predicates=None, direction="out"):
         _, sigma, parents, order = _unweighted(adj, start)
         delta = dict.fromkeys(order, 0.0)
         for node in reversed(order):
+            denominator, factor = sigma[node], 1 + delta[node]
             for parent in parents[node]:
-                delta[parent] += (sigma[parent] / sigma[node]) * (1 + delta[node])
+                delta[parent] += (sigma[parent] / denominator) * factor
             if node != start:
                 scores[node] += delta[node]
     if direction == "both":

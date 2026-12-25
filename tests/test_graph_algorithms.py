@@ -19,6 +19,53 @@ def graph(nodes, edges):
 
 
 class GraphAlgorithmsTest(unittest.TestCase):
+    def test_unweighted_lookup_hoist_preserves_order_and_exact_accumulation(self):
+        import random
+        from collections import deque
+
+        def reference(adj, start):
+            dist, sigma, parents = {start: 0}, {start: 1}, {start: []}
+            queue, order = deque([start]), []
+            while queue:
+                node = queue.popleft()
+                order.append(node)
+                for other in adj[node]:
+                    if other not in dist:
+                        dist[other], sigma[other], parents[other] = dist[node] + 1, 0, []
+                        queue.append(other)
+                    if dist[other] == dist[node] + 1:
+                        sigma[other] += sigma[node]
+                        parents[other].append(node)
+            return dist, sigma, parents, order
+
+        rng = random.Random(601)
+        for _ in range(24):
+            nodes = list("abcdefghij")
+            rng.shuffle(nodes)
+            edges = [(a, p, b) for a in nodes for b in nodes for p in ("r", "s")
+                     if rng.random() < .08]
+            rng.shuffle(edges)
+            g = graph(nodes, edges)
+            for direction in ("out", "in", "both"):
+                for predicates in (None, ("r",), ("s",)):
+                    adj = ga._adjacency(g, predicates, direction)
+                    scores = dict.fromkeys(adj, 0.0)
+                    for start in adj:
+                        expected = reference(adj, start)
+                        self.assertEqual(ga._unweighted(adj, start), expected)
+                        _, sigma, parents, order = expected
+                        delta = dict.fromkeys(order, 0.0)
+                        for node in reversed(order):
+                            for parent in parents[node]:
+                                delta[parent] += (sigma[parent] / sigma[node]) * (1 + delta[node])
+                            if node != start:
+                                scores[node] += delta[node]
+                    if direction == "both":
+                        scores = {node: value / 2 for node, value in scores.items()}
+                    got = ga.betweenness_centrality(g, predicates=predicates, direction=direction)
+                    self.assertEqual(list(got), list(scores))
+                    self.assertEqual([v.hex() for v in got.values()], [v.hex() for v in scores.values()])
+
     def test_longest_selected_shortest_path_matches_nested_public_calls(self):
         import random
 
