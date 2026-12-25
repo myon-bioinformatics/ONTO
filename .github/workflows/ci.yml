@@ -60,9 +60,33 @@ jobs:
       - name: Query RDF using the optional graph module
         id: consumer_query
         run: uv run --no-project python -S scripts/ci_checks.py consumer-query
+      # 🐺 Err-o-RoadRunner's sentinel watches the suite, 🎭 NagoyAction gates its observation and PythDRagoras judges each
+      # condition with its three-valued compare_condition (ONTO: graph, SakAnalytics: proportions). The parent's shared
+      # action fetches the providers from main; the suite itself still tests this checkout.
+      - name: Fetch the sentinel and its gate providers
+        if: ${{ !cancelled() && steps.consumer_build.outcome == 'success' }}
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/sentinel@main
+        with:
+          stage: fetch
+      # 🐺 A hang is stopped at 900 s, before the 30-minute job limit, with its last words kept; the exit code is the suite's.
+      # Measured step time on main: 101-194 s (runs 51845850125, 51805025036, 51801615797, 51800765476).
       - name: Test all API roles once and publish native JUnit
         if: ${{ !cancelled() && steps.consumer_build.outcome == 'success' }}
-        run: uv run --no-project python -S scripts/ci_checks.py consumer-junit
+        run: >-
+          uv run --no-project python -S build/sentinel-deps/erroroadrunner/erroroadrunner.py run --timeout 900 --summary
+          --junit reports/consumer.xml
+          --report-json build/sentinel/sentinel.json --facts-json build/sentinel/sentinel-facts.json
+          --require "finishes=timed_out == false" --require "not_hung=hung == false"
+          --expect "keeps_talking=longest_silence_seconds < 300" --
+          uv run --no-project python -S scripts/ci_checks.py consumer-junit
+      # 🎭 Gate on the declared propositions. Not under reports/: the collector's expected reports stay as they are.
+      - name: Gate and preserve the suite observation
+        if: ${{ !cancelled() && hashFiles('build/sentinel/sentinel-facts.json') != '' }}
+        uses: myon-bioinformatics/myon-bioinformatics/.github/actions/sentinel@main
+        with:
+          stage: gate
+          scope: ${{ github.run_id }}/attempt-${{ github.run_attempt }}/py${{ matrix.python }}
+          artifact: sentinel-py${{ matrix.python }}
       - name: Check installed ONTO delegation to OTL entailment
         if: ${{ !cancelled() && steps.consumer_query.outcome == 'success' }}
         run: uv run --no-project python -S scripts/ci_checks.py consumer-entails
