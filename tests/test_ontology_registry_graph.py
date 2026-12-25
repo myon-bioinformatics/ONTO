@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from ontolib import graph_algorithms as ga
@@ -49,7 +50,6 @@ NEEDS_INPUT = (
     "subgraph_isomorphism",
     "transitive_closure",
     "transitive_reduction",
-    "traveling_salesman",
     "yen_shortest_paths",
 )
 toon = cli_args.load_vendored("onto_ontology_registry_toon", ROOT / "vendor/ironmate/ironlib/json_structure.py")
@@ -74,6 +74,8 @@ def graph_form(item):
 
 
 def _close(left, right):
+    if left is None or right is None:
+        return left is right
     if isinstance(left, float) or isinstance(right, float):
         return math.isclose(float(left), float(right), rel_tol=0, abs_tol=1e-12)
     return left == right
@@ -94,6 +96,19 @@ def evaluate_containment(graph):
 
     def bound(name, reason):
         limited.append({"name": name, "reason": reason})
+
+    def bounded_search(name, operation, budget_error):
+        # State-budget exhaustion is a resource limit, not absence of a solution.
+        # Unexpected ValueErrors remain errors instead of being masked as limits.
+        try:
+            result = operation()
+        except ValueError as error:
+            if str(error) != budget_error:
+                raise
+            bound(name, budget_error)
+            return None
+        accept(name)
+        return result
 
     density = ga.density(graph)
     accept("density")
@@ -172,11 +187,17 @@ def evaluate_containment(graph):
         is_tree = False
     predicates = sorted({edge[1] for edge in graph.edges})
     if len(predicates) == 1:
-        try:
-            ga.rooted_tree(graph, predicate=predicates[0])
-            accept("rooted_tree")
-        except ValueError as error:
-            refuse("rooted_tree", str(error))
+        failures = []
+        for direction in ("out", "in"):
+            try:
+                ga.rooted_tree(graph, predicate=predicates[0], parent_direction=direction)
+            except ValueError as error:
+                failures.append(f"{direction}: {error}")
+            else:
+                accept("rooted_tree")
+                break
+        else:
+            refuse("rooted_tree", "; ".join(failures))
     else:
         refuse("rooted_tree", "needs exactly one relation")
     roots = [node for node, row in ga.degree_counts(graph).items() if row["in"] == 0]
@@ -217,21 +238,20 @@ def evaluate_containment(graph):
         bound("floyd_warshall", "cubic all-pairs search")
         bound("all_pairs_shortest_paths", "all-pairs search")
     if nodes <= CLIQUE_LIMIT:
-        cliques = ga.maximal_cliques(graph)
-        accept("maximal_cliques")
-        ga.maximum_clique(graph)
-        accept("maximum_clique")
-        ga.maximum_independent_set(graph)
-        accept("maximum_independent_set")
-        clique_count = len(cliques)
+        clique_error = "clique search state budget exhausted"
+        cliques = bounded_search("maximal_cliques", lambda: ga.maximal_cliques(graph), clique_error)
+        bounded_search("maximum_clique", lambda: ga.maximum_clique(graph), clique_error)
+        bounded_search("maximum_independent_set", lambda: ga.maximum_independent_set(graph), clique_error)
+        clique_count = None if cliques is None else len(cliques)
     else:
         bound("maximal_cliques", "exponential clique search")
         bound("maximum_clique", "exponential clique search")
         bound("maximum_independent_set", "exponential independent-set search")
-        clique_count = 0
+        clique_count = None
     if nodes <= EXACT_LIMIT:
-        ga.hamiltonian_path(graph, direction="both")
-        accept("hamiltonian_path")
+        path_error = "Hamiltonian state budget exhausted"
+        bounded_search("hamiltonian_path", lambda: ga.hamiltonian_path(graph, direction="both"), path_error)
+        bounded_search("traveling_salesman", lambda: ga.traveling_salesman(graph), path_error)
         if color_count:
             ga.proper_coloring_count(graph, color_count)
             accept("proper_coloring_count")
@@ -239,6 +259,7 @@ def evaluate_containment(graph):
             refuse("proper_coloring_count", "no proper coloring")
     else:
         bound("hamiltonian_path", "exact path search")
+        bound("traveling_salesman", "exact tour search")
         bound("proper_coloring_count", "exact coloring count")
 
     diameter_defined = distances["diameter"] is not None
@@ -267,10 +288,69 @@ def evaluate_containment(graph):
             "diameter_defined": diameter_defined,
             "diameter": distances["diameter"] if diameter_defined else 0,
             "radius": distances["radius"] if diameter_defined else 0,
-            "louvain_modularity": 0.0 if louvain_modularity is None else louvain_modularity,
+            "louvain_modularity": louvain_modularity,
             "maximal_cliques": clique_count,
         },
     }
+
+
+class GenericContainmentEvaluationTests(unittest.TestCase):
+    @staticmethod
+    def graph(nodes, edges):
+        graph = Graph()
+        for node in nodes:
+            graph.add(node, "Record")
+        for left, right in edges:
+            graph.link(left, "contains", right)
+        return graph
+
+    def test_rooted_tree_accepts_either_orientation_and_rejects_cycle(self):
+        for edges in ((("root", "left"), ("root", "right")),
+                      (("left", "root"), ("right", "root"))):
+            graph = self.graph(("root", "left", "right"), edges)
+            self.assertIn("rooted_tree", evaluate_containment(graph)["feasible"])
+        cycle = self.graph(("a", "b", "c"), (("a", "b"), ("b", "c"), ("c", "a")))
+        result = evaluate_containment(cycle)
+        self.assertIn("rooted_tree", {row["name"] for row in result["blocked"]})
+        self.assertIn("traveling_salesman", result["feasible"])
+        self.assertNotIn("traveling_salesman", result["needs_input"])
+        self.assertEqual(ga.traveling_salesman(cycle)["distance"], 3.0)
+
+    def test_tour_can_return_no_solution_without_needing_extra_input(self):
+        disconnected = self.graph(("a", "b"), ())
+        result = evaluate_containment(disconnected)
+        self.assertIsNone(ga.traveling_salesman(disconnected))
+        self.assertIn("traveling_salesman", result["feasible"])
+        self.assertIsNone(result["measures"]["louvain_modularity"])
+        self.assertFalse(_close(0.0, None))
+        self.assertTrue(_close(None, None))
+        graph = self.graph(tuple(map(str, range(EXACT_LIMIT + 1))), ())
+        result = evaluate_containment(graph)
+        self.assertIn("traveling_salesman", {row["name"] for row in result["limited"]})
+        self.assertNotIn("traveling_salesman", result["needs_input"])
+
+    def test_exact_search_budget_does_not_become_blocked_or_zero(self):
+        # Actual generic worst-case multipartite clique enumeration below the
+        # node-count threshold still exhausts the provider's exact state budget.
+        nodes = tuple(map(str, range(39)))
+        graph = self.graph(nodes, ((left, right) for i, left in enumerate(nodes)
+                                   for j, right in enumerate(nodes) if i < j and i // 3 != j // 3))
+        result = evaluate_containment(graph)
+        limited = {row["name"]: row["reason"] for row in result["limited"]}
+        for name in ("maximal_cliques", "maximum_clique"):
+            self.assertEqual(limited[name], "clique search state budget exhausted")
+            self.assertNotIn(name, result["feasible"])
+            self.assertNotIn(name, {row["name"] for row in result["blocked"]})
+        self.assertIsNone(result["measures"]["maximal_cliques"])
+
+    def test_only_known_budget_errors_are_limited(self):
+        graph = self.graph(("a", "b"), (("a", "b"),))
+        with patch.object(ga, "traveling_salesman", side_effect=ValueError("Hamiltonian state budget exhausted")):
+            result = evaluate_containment(graph)
+            self.assertIn("traveling_salesman", {row["name"] for row in result["limited"]})
+        with patch.object(ga, "traveling_salesman", side_effect=ValueError("unrelated invalid input")):
+            with self.assertRaisesRegex(ValueError, "unrelated invalid input"):
+                evaluate_containment(graph)
 
 
 class OntologyRegistryGraphTests(unittest.TestCase):
