@@ -114,7 +114,7 @@ hits = graph_algorithms.numeric_search(
 DB・Cypher/SPARQL は QueRyu の責務です。
 
 ```python
-from ontolib.graph_algorithms import dijkstra, pagerank, transitive_reduction
+from ontolib.graph_algorithms import centrality_ranking, dijkstra, pagerank, shortest_path, transitive_reduction
 from onto import Graph
 
 graph = Graph()
@@ -124,7 +124,9 @@ graph.link("A", "narrower", "B")
 graph.link("B", "narrower", "C")
 graph.link("A", "narrower", "C")
 paths = dijkstra(graph, "A", predicates=["narrower"])
+route = shortest_path(graph, "A", "C", predicates=["narrower"])
 scores = pagerank(graph, predicates=["narrower"])
+ranked = centrality_ranking(scores["scores"], limit=2)
 minimal = transitive_reduction(graph, "narrower")
 ```
 

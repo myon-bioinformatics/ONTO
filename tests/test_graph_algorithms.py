@@ -201,6 +201,32 @@ class GraphAlgorithmsTest(unittest.TestCase):
         diamond = graph("abcd", [("a", "r", "b"), ("a", "r", "c"),
                                  ("b", "r", "d"), ("c", "r", "d")])
         self.assertEqual(ga.betweenness_centrality(diamond), {"a": 0, "b": .5, "c": .5, "d": 0})
+        tied = ga.centrality_ranking({"a": 0, "b": .5, "c": .5, "d": 0}, limit=1)
+        self.assertEqual([row["node"] for row in tied], ["b", "c"])
+        self.assertEqual({row["rank"] for row in tied}, {1})
+        self.assertEqual(ga.shortest_path(g, "a", "c", direction="both"), ["a", "b", "c"])
+        self.assertIsNone(ga.shortest_path(g, "a", "d", direction="both"))
+        with self.assertRaises(ValueError):
+            ga.centrality_ranking({"a": 1}, limit=0)
+        with self.assertRaises(ValueError):
+            ga.shortest_path(g, "a", "missing")
+        model = graph("abcdefghijz", [])
+        for left, right in (
+            ("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("d", "e"),
+            ("e", "f"), ("f", "g"), ("g", "e"), ("h", "a"), ("h", "i"), ("h", "j"),
+        ):
+            model.link(left, "r", right)
+        between = ga.betweenness_centrality(model, direction="both")
+        degree = ga.degree_centrality(model, direction="both")
+        top = ga.centrality_ranking(between, limit=3)
+        self.assertEqual([row["node"] for row in top], ["c", "a", "d"])
+        self.assertEqual(top[1]["rank"], top[2]["rank"])
+        self.assertEqual(between["z"], 0)
+        self.assertNotEqual(
+            [row["node"] for row in ga.centrality_ranking(degree, limit=1)],
+            [top[0]["node"]],
+        )
+        self.assertEqual(ga.shortest_path(model, "a", "d", direction="both"), ["a", "c", "d"])
 
     def test_similarity_links_triangles_core_and_coloring(self):
         g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "a"),
