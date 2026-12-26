@@ -1,5 +1,4 @@
 """OWL named-axiom inspection and SHACL optional validation boundaries."""
-import json
 import subprocess
 import sys
 import types
