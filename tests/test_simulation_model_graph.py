@@ -7,9 +7,9 @@ from pathlib import Path
 
 from ontolib import graph_algorithms as ga
 from ontolib import knowledgegraph as kg
-from onto import Graph
 
 from _cli import cli_args
+from _graph_helpers import typed_graph
 
 ROOT = Path(__file__).resolve().parents[1]
 GRAPH = ROOT / "examples/simulation-model-graph.toon"
@@ -19,15 +19,6 @@ toon = cli_args.load_vendored("onto_simulation_graph_toon", ROOT / "vendor/ironm
 
 def load_record():
     return toon.parse_toon(GRAPH.read_text(encoding="utf-8"))
-
-
-def typed_graph(record):
-    graph = Graph()
-    for node in record["nodes"]:
-        graph.add(node["id"], node["type"], name=node["name"])
-    for edge in record["edges"]:
-        graph.link(edge["source"], edge["kind"], edge["target"])
-    return graph
 
 
 class SimulationModelGraphTests(unittest.TestCase):
