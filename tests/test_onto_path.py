@@ -532,6 +532,28 @@ class PathTests(unittest.TestCase):
                 self.assertIn("ONTO_ROOT= を渡す", message)
 
 
+    def test_verify_origin_rejects_same_directory_renamed_source(self):
+        with tempfile.TemporaryDirectory(prefix="onto-移設-") as tmp:
+            checkout = Path(tmp).resolve()
+            for name in ("onto", "ontolib.knowledgegraph", "tautolib.ontautology_graphs"):
+                canonical = checkout.joinpath(*name.split(".")).with_suffix(".py")
+                renamed = canonical.with_name(canonical.stem + "_old.py")
+                _touch(canonical, "value = 1\n")
+                _touch(renamed, "value = 1\n")
+                for source, accepted in ((canonical, True), (renamed, False)):
+                    with self.subTest(name=name, source=source.name), patch.dict(sys.modules):
+                        spec = importlib.util.spec_from_file_location(name, source)
+                        module = importlib.util.module_from_spec(spec)
+                        spec.loader.exec_module(module)
+                        sys.modules[name] = module
+                        if accepted:
+                            self.assertEqual(onto_path.verify_origin(checkout, (name,), onto_path.ONTO_ENV), checkout)
+                        else:
+                            with self.assertRaises(onto_path.RootError) as raised:
+                                onto_path.verify_origin(checkout, (name,), onto_path.ONTO_ENV)
+                            self.assertIn(str(source), str(raised.exception))
+                self.assertEqual(canonical.read_text(encoding="utf-8"), renamed.read_text(encoding="utf-8"))
+
     def test_verify_origin_accepts_dotted_module_and_rejects_wrong_nested_root(self):
         with tempfile.TemporaryDirectory() as tmp:
             checkout = Path(tmp) / "checkout"
