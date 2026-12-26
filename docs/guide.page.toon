@@ -18,17 +18,26 @@ blocks[3]:
               output,"git clone https://github.com/myon-bioinformatics/ONTO.git\ncd ONTO"
           - type: section
             title: ▶️ 実行
-            blocks[3]:
-              - type: card
-                title: 🔁 RDF の出し入れ
-                text: "RDF を読み込み・書き出し・問い合わせます。実際の交換操作には checkout から uv pip install '.[exchange]' で追加依存を入れます。 この例は --help で入出力の指定方法を読む段階です。実際に往復を試すときは、小さな練習用グラフを別ファイルに出し、読み戻した関係を元の関係と照合します。"
-                blocks[1]{type,text}:
-                  output,python -S onto.py exchange --help
-              - type: card
-                title: 🧮 OnTautoLogy を呼ぶ
-                text: uv が必要です。固定した版の OTL の CLI を呼びます。初回は取得が必要です。現在の固定先は versions で確認できます。
-                blocks[1]{type,text}:
-                  output,"python -S onto.py otl --help\npython -S onto.py versions"
+            blocks[2]:
+              - type: accordion
+                one: true
+                items[2]:
+                  - text: 🔁 RDF の出し入れ
+                    note: "RDF を読み込み・書き出し・問い合わせます。実際の交換操作には checkout から uv pip install '.[exchange]' で追加依存を入れます。"
+                    open: true
+                    blocks[2]:
+                      - type: output
+                        text: python -S onto.py exchange --help
+                      - type: checklist
+                        title: 🔁 往復を試すとき
+                        items[3]{text,note}:
+                          "--help で入出力の指定方法を読む",上の例はこの段階です。
+                          小さな練習用グラフを別ファイルに出す,""
+                          読み戻した関係を元の関係と照合する,""
+                  - text: 🧮 OnTautoLogy を呼ぶ
+                    note: uv が必要です。固定した版の OTL の CLI を呼びます。初回は取得が必要です。現在の固定先は versions で確認できます。
+                    blocks[1]{type,text}:
+                      output,"python -S onto.py otl --help\npython -S onto.py versions"
               - type: text
                 text: この一覧は ONTO の実装から生成します。otl の先にあるコマンドは ONTO の機能として重複掲載せず、OnTautoLogy 側のガイドを参照してください。
           - type: image
@@ -44,32 +53,31 @@ blocks[3]:
                   🌳 TaxOntOy,"https://myon-bioinformatics.github.io/TaxOntOy/"
           - type: section
             title: 🐍 Python から呼ぶ
-            blocks[5]:
-              - type: card
-                title: ✅ 語彙の検査
-                text: 語彙に合わない節点・辺を返します（空なら合格）。
-                blocks[1]{type,text}:
-                  output,"from ontolib import ontology\nontology.violations(graph, vocabulary)"
-              - type: card
-                title: 🕸 グラフ描画・演算（ONTO）
-                text: 辞書形式の描画はDRAgoWingのrelation_mermaid（ontolibに固定版）、順序・循環はgraph_algorithmsの正本を利用します。
-                blocks[1]{type,text}:
-                  output,"from ontolib import graph_algorithms, relation_mermaid\nrelation_mermaid.graph_mermaid(graph, focus='A')\ngraph_algorithms.topological_order(graph['edges'])\ngraph_algorithms.relation_cycles(graph['edges'])"
-              - type: card
-                title: ✂️ グラフを切り出してマスク
-                text: 値を取得しないグラフ操作。意図的な負例は元データを変更しません。
-                blocks[1]{type,text}:
-                  output,"python3 -S onto.py focus graph.json food:a --depth 2\npython3 -S onto.py mask graph.json --node food:a --key name\npython3 -S onto.py perturb graph.json --mode dangling-edge"
-              - type: card
-                title: 🦉 OWL 公理の取得
-                text: オントロジーの名前付き公理を列挙します。推論や外部通信は行いません。
-                blocks[1]{type,text}:
-                  output,python onto.py owl examples/food-ontology.ttl
-              - type: card
-                title: ✅ SHACLの規格検証
-                text: 検証エンジンはオプション。例の食品成分データには負数があり違反として報告します。
-                blocks[1]{type,text}:
-                  output,python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl
+            blocks[1]:
+              - type: accordion
+                one: true
+                items[5]:
+                  - text: ✅ 語彙の検査
+                    note: 語彙に合わない節点・辺を返します（空なら合格）。
+                    open: true
+                    blocks[1]{type,text}:
+                      output,"from ontolib import ontology\nontology.violations(graph, vocabulary)"
+                  - text: 🕸 グラフ描画・演算（ONTO）
+                    note: 辞書形式の描画はDRAgoWingのrelation_mermaid（ontolibに固定版）、順序・循環はgraph_algorithmsの正本を利用します。
+                    blocks[1]{type,text}:
+                      output,"from ontolib import graph_algorithms, relation_mermaid\nrelation_mermaid.graph_mermaid(graph, focus='A')\ngraph_algorithms.topological_order(graph['edges'])\ngraph_algorithms.relation_cycles(graph['edges'])"
+                  - text: ✂️ グラフを切り出してマスク
+                    note: 値を取得しないグラフ操作。意図的な負例は元データを変更しません。
+                    blocks[1]{type,text}:
+                      output,"python3 -S onto.py focus graph.json food:a --depth 2\npython3 -S onto.py mask graph.json --node food:a --key name\npython3 -S onto.py perturb graph.json --mode dangling-edge"
+                  - text: 🦉 OWL 公理の取得
+                    note: オントロジーの名前付き公理を列挙します。推論や外部通信は行いません。
+                    blocks[1]{type,text}:
+                      output,python onto.py owl examples/food-ontology.ttl
+                  - text: ✅ SHACLの規格検証
+                    note: 検証エンジンはオプション。例の食品成分データには負数があり違反として報告します。
+                    blocks[1]{type,text}:
+                      output,python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl
       - label: 🔬 検証ガイド
         blocks[1]:
           - type: runbook
