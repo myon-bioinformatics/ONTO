@@ -1,0 +1,902 @@
+schema: onto.prefectural-forms/1
+source:
+  issue: myon-bioinformatics/ONTO#138
+  studio:
+    repository: myon-bioinformatics/myon-bioinformatics.github.io
+    commit: 3ab90bef7c77e50eb3dbfc85e3e156c935f81002
+    path: docs/better-than-word-presets.toon
+  scope: 実施主体は47都道府県教育委員会。様式個体は東京（PDF工房の7様式）と、千葉・神奈川で公開ページから確認できたものだけ。手数料・申請方法が確認できない欄は「未確認」。
+vocabulary:
+  authority_of[2]:
+    - [1]: Authority
+    - Prefecture
+  administers[2]:
+    - [1]: Authority
+    - Procedure
+  prescribes[2]:
+    - [1]: Authority
+    - Form
+  form_for[2]:
+    - [1]: Form
+    - Procedure
+  addressed_to[2]:
+    - [1]: Form
+    - Authority
+  replicates[2]:
+    - [1]: Studio
+    - Form
+nodes[115]:
+  - id: proc-license
+    type: Procedure
+    name: 教員免許申請（教育職員免許状の授与）
+  - id: proc-kantei
+    type: Procedure
+    name: 銃砲刀剣類の登録に係る鑑定の申請
+  - id: proc-toroku
+    type: Procedure
+    name: 銃砲刀剣類の登録申請
+  - id: proc-saikofu
+    type: Procedure
+    name: 銃砲刀剣類登録証の再交付申請
+  - id: proc-jusho
+    type: Procedure
+    name: 銃砲刀剣類の所有者住所変更届出
+  - id: proc-naiyo
+    type: Procedure
+    name: 銃砲刀剣類の内容変更事項届出
+  - id: proc-shoyusha
+    type: Procedure
+    name: 銃砲刀剣類の所有者変更届出
+  - id: proc-genbutsu
+    type: Procedure
+    name: 銃砲刀剣類の現物確認審査申請
+  - id: pref-hokkaido
+    type: Prefecture
+    name: 北海道
+  - id: boe-hokkaido
+    type: Authority
+    name: 北海道教育委員会
+  - id: pref-aomori
+    type: Prefecture
+    name: 青森県
+  - id: boe-aomori
+    type: Authority
+    name: 青森県教育委員会
+  - id: pref-iwate
+    type: Prefecture
+    name: 岩手県
+  - id: boe-iwate
+    type: Authority
+    name: 岩手県教育委員会
+  - id: pref-miyagi
+    type: Prefecture
+    name: 宮城県
+  - id: boe-miyagi
+    type: Authority
+    name: 宮城県教育委員会
+  - id: pref-akita
+    type: Prefecture
+    name: 秋田県
+  - id: boe-akita
+    type: Authority
+    name: 秋田県教育委員会
+  - id: pref-yamagata
+    type: Prefecture
+    name: 山形県
+  - id: boe-yamagata
+    type: Authority
+    name: 山形県教育委員会
+  - id: pref-fukushima
+    type: Prefecture
+    name: 福島県
+  - id: boe-fukushima
+    type: Authority
+    name: 福島県教育委員会
+  - id: pref-ibaraki
+    type: Prefecture
+    name: 茨城県
+  - id: boe-ibaraki
+    type: Authority
+    name: 茨城県教育委員会
+  - id: pref-tochigi
+    type: Prefecture
+    name: 栃木県
+  - id: boe-tochigi
+    type: Authority
+    name: 栃木県教育委員会
+  - id: pref-gunma
+    type: Prefecture
+    name: 群馬県
+  - id: boe-gunma
+    type: Authority
+    name: 群馬県教育委員会
+  - id: pref-saitama
+    type: Prefecture
+    name: 埼玉県
+  - id: boe-saitama
+    type: Authority
+    name: 埼玉県教育委員会
+  - id: pref-chiba
+    type: Prefecture
+    name: 千葉県
+  - id: boe-chiba
+    type: Authority
+    name: 千葉県教育委員会
+  - id: pref-tokyo
+    type: Prefecture
+    name: 東京都
+  - id: boe-tokyo
+    type: Authority
+    name: 東京都教育委員会
+  - id: pref-kanagawa
+    type: Prefecture
+    name: 神奈川県
+  - id: boe-kanagawa
+    type: Authority
+    name: 神奈川県教育委員会
+  - id: pref-niigata
+    type: Prefecture
+    name: 新潟県
+  - id: boe-niigata
+    type: Authority
+    name: 新潟県教育委員会
+  - id: pref-toyama
+    type: Prefecture
+    name: 富山県
+  - id: boe-toyama
+    type: Authority
+    name: 富山県教育委員会
+  - id: pref-ishikawa
+    type: Prefecture
+    name: 石川県
+  - id: boe-ishikawa
+    type: Authority
+    name: 石川県教育委員会
+  - id: pref-fukui
+    type: Prefecture
+    name: 福井県
+  - id: boe-fukui
+    type: Authority
+    name: 福井県教育委員会
+  - id: pref-yamanashi
+    type: Prefecture
+    name: 山梨県
+  - id: boe-yamanashi
+    type: Authority
+    name: 山梨県教育委員会
+  - id: pref-nagano
+    type: Prefecture
+    name: 長野県
+  - id: boe-nagano
+    type: Authority
+    name: 長野県教育委員会
+  - id: pref-gifu
+    type: Prefecture
+    name: 岐阜県
+  - id: boe-gifu
+    type: Authority
+    name: 岐阜県教育委員会
+  - id: pref-shizuoka
+    type: Prefecture
+    name: 静岡県
+  - id: boe-shizuoka
+    type: Authority
+    name: 静岡県教育委員会
+  - id: pref-aichi
+    type: Prefecture
+    name: 愛知県
+  - id: boe-aichi
+    type: Authority
+    name: 愛知県教育委員会
+  - id: pref-mie
+    type: Prefecture
+    name: 三重県
+  - id: boe-mie
+    type: Authority
+    name: 三重県教育委員会
+  - id: pref-shiga
+    type: Prefecture
+    name: 滋賀県
+  - id: boe-shiga
+    type: Authority
+    name: 滋賀県教育委員会
+  - id: pref-kyoto
+    type: Prefecture
+    name: 京都府
+  - id: boe-kyoto
+    type: Authority
+    name: 京都府教育委員会
+  - id: pref-osaka
+    type: Prefecture
+    name: 大阪府
+  - id: boe-osaka
+    type: Authority
+    name: 大阪府教育委員会
+  - id: pref-hyogo
+    type: Prefecture
+    name: 兵庫県
+  - id: boe-hyogo
+    type: Authority
+    name: 兵庫県教育委員会
+  - id: pref-nara
+    type: Prefecture
+    name: 奈良県
+  - id: boe-nara
+    type: Authority
+    name: 奈良県教育委員会
+  - id: pref-wakayama
+    type: Prefecture
+    name: 和歌山県
+  - id: boe-wakayama
+    type: Authority
+    name: 和歌山県教育委員会
+  - id: pref-tottori
+    type: Prefecture
+    name: 鳥取県
+  - id: boe-tottori
+    type: Authority
+    name: 鳥取県教育委員会
+  - id: pref-shimane
+    type: Prefecture
+    name: 島根県
+  - id: boe-shimane
+    type: Authority
+    name: 島根県教育委員会
+  - id: pref-okayama
+    type: Prefecture
+    name: 岡山県
+  - id: boe-okayama
+    type: Authority
+    name: 岡山県教育委員会
+  - id: pref-hiroshima
+    type: Prefecture
+    name: 広島県
+  - id: boe-hiroshima
+    type: Authority
+    name: 広島県教育委員会
+  - id: pref-yamaguchi
+    type: Prefecture
+    name: 山口県
+  - id: boe-yamaguchi
+    type: Authority
+    name: 山口県教育委員会
+  - id: pref-tokushima
+    type: Prefecture
+    name: 徳島県
+  - id: boe-tokushima
+    type: Authority
+    name: 徳島県教育委員会
+  - id: pref-kagawa
+    type: Prefecture
+    name: 香川県
+  - id: boe-kagawa
+    type: Authority
+    name: 香川県教育委員会
+  - id: pref-ehime
+    type: Prefecture
+    name: 愛媛県
+  - id: boe-ehime
+    type: Authority
+    name: 愛媛県教育委員会
+  - id: pref-kochi
+    type: Prefecture
+    name: 高知県
+  - id: boe-kochi
+    type: Authority
+    name: 高知県教育委員会
+  - id: pref-fukuoka
+    type: Prefecture
+    name: 福岡県
+  - id: boe-fukuoka
+    type: Authority
+    name: 福岡県教育委員会
+  - id: pref-saga
+    type: Prefecture
+    name: 佐賀県
+  - id: boe-saga
+    type: Authority
+    name: 佐賀県教育委員会
+  - id: pref-nagasaki
+    type: Prefecture
+    name: 長崎県
+  - id: boe-nagasaki
+    type: Authority
+    name: 長崎県教育委員会
+  - id: pref-kumamoto
+    type: Prefecture
+    name: 熊本県
+  - id: boe-kumamoto
+    type: Authority
+    name: 熊本県教育委員会
+  - id: pref-oita
+    type: Prefecture
+    name: 大分県
+  - id: boe-oita
+    type: Authority
+    name: 大分県教育委員会
+  - id: pref-miyazaki
+    type: Prefecture
+    name: 宮崎県
+  - id: boe-miyazaki
+    type: Authority
+    name: 宮崎県教育委員会
+  - id: pref-kagoshima
+    type: Prefecture
+    name: 鹿児島県
+  - id: boe-kagoshima
+    type: Authority
+    name: 鹿児島県教育委員会
+  - id: pref-okinawa
+    type: Prefecture
+    name: 沖縄県
+  - id: boe-okinawa
+    type: Authority
+    name: 沖縄県教育委員会
+  - id: pdf-studio
+    type: Studio
+    name: PDF工房（myon-bioinformatics.github.io）
+  - id: form-tokyo-geometry
+    type: Form
+    name: 教員免許様式（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/m_shinsei_11_r0404"
+    source_sha256: f445f8123158b1045a057ceef4cc4a21278b1cf1c84676871bb4ffc1aec8a48b
+    studio_key: geometry
+  - id: form-tokyo-kantei
+    type: Form
+    name: 鑑定申請書（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/10kantei"
+    source_sha256: 6d35be575663165cabd6c2b28d9eaec57aea2ef69b4c9e6f4afd486a975727db
+    studio_key: kantei
+  - id: form-tokyo-toroku
+    type: Form
+    name: 登録申請書（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/32toroku"
+    source_sha256: 66f815b5c0932331fa6159796cc7c7a80546100222c72936a9744f5175c04b83
+    studio_key: toroku
+  - id: form-tokyo-saikofu
+    type: Form
+    name: 再交付申請書（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/33saikohu"
+    source_sha256: 7a095e0cf88efd70965d74792d78ed056199de198d49c64fe3c5ce1b0912a77f
+    studio_key: saikofu
+  - id: form-tokyo-jusho
+    type: Form
+    name: 住所変更届出書（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/09_2jyusyo"
+    source_sha256: b0a846aa773a62a9fa18914ed8e5de3dc691d90ddc246956911674af598a7986
+    studio_key: jusho
+  - id: form-tokyo-naiyo
+    type: Form
+    name: 内容変更事項届出書（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/01naiyo"
+    source_sha256: 51cca758aaca9d756b34f7daf6f5b0adf5dfa5bf8a07c930349b902764ee48f8
+    studio_key: naiyo
+  - id: form-tokyo-shoyusha
+    type: Form
+    name: 所有者変更届出書（東京都）
+    addressee: 東京都教育委員会 殿
+    application_method: 未確認
+    fee: 未確認
+    source_url: "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/09syoyusya"
+    source_sha256: 8a6bd566e974c365e640cda79ced08605302c7e184d34553436889b23da96e28
+    studio_key: shoyusha
+  - id: form-chiba-toroku
+    type: Form
+    name: 登録申請書（千葉県）
+    addressee: 千葉県教育委員会
+    application_method: 千葉県教育委員会の登録審査会で提出
+    fee: "刀剣類1点につき6,300円（千葉県収入証紙）"
+    source_url: "https://www.pref.chiba.lg.jp/kyouiku/bunkazai/tetsuzuki/juuhou-01.html"
+  - id: form-chiba-genbutsu
+    type: Form
+    name: 銃砲刀剣類現物確認審査申請書（千葉県）
+    addressee: 千葉県教育委員会
+    application_method: 千葉県教育委員会（文化財課）へ関係書類を提出
+    fee: 未確認
+    source_url: "https://www.pref.chiba.lg.jp/kyouiku/bunkazai/tetsuzuki/juuhou-04.html"
+  - id: form-chiba-license
+    type: Form
+    name: 教員免許状の申請書類（千葉県）
+    addressee: 千葉県教育委員会
+    application_method: 来庁または郵送（市町村立学校の教員は市町村教育委員会・教育事務所を経由）
+    fee: 未確認
+    source_url: "https://www.pref.chiba.lg.jp/kyouiku/syokuin/menkyo/kyouinmenkyo3.html"
+  - id: form-kanagawa-toroku
+    type: Form
+    name: 銃砲刀剣類の新規登録の申請書類（神奈川県）
+    addressee: 神奈川県教育委員会
+    application_method: 神奈川県教育委員会の登録審査会に持参
+    fee: "1件あたり6,300円（神奈川県収入証紙またはキャッシュレス決済）"
+    source_url: "https://www.pref.kanagawa.jp/docs/ar3/cnt/f6660/shinki.html"
+  - id: form-kanagawa-license
+    type: Form
+    name: 教育職員普通免許状授与等申請書（神奈川県）
+    addressee: 神奈川県教育委員会
+    application_method: 郵送または窓口（郵送時の手数料はオンライン支払も可）
+    fee: "3,300円"
+    source_url: "https://www.pref.kanagawa.jp/docs/pi7/menkyo/ho16-2.html"
+edges[466]{source,relation,target}:
+  boe-hokkaido,authority_of,pref-hokkaido
+  boe-hokkaido,administers,proc-license
+  boe-hokkaido,administers,proc-kantei
+  boe-hokkaido,administers,proc-toroku
+  boe-hokkaido,administers,proc-saikofu
+  boe-hokkaido,administers,proc-jusho
+  boe-hokkaido,administers,proc-naiyo
+  boe-hokkaido,administers,proc-shoyusha
+  boe-hokkaido,administers,proc-genbutsu
+  boe-aomori,authority_of,pref-aomori
+  boe-aomori,administers,proc-license
+  boe-aomori,administers,proc-kantei
+  boe-aomori,administers,proc-toroku
+  boe-aomori,administers,proc-saikofu
+  boe-aomori,administers,proc-jusho
+  boe-aomori,administers,proc-naiyo
+  boe-aomori,administers,proc-shoyusha
+  boe-aomori,administers,proc-genbutsu
+  boe-iwate,authority_of,pref-iwate
+  boe-iwate,administers,proc-license
+  boe-iwate,administers,proc-kantei
+  boe-iwate,administers,proc-toroku
+  boe-iwate,administers,proc-saikofu
+  boe-iwate,administers,proc-jusho
+  boe-iwate,administers,proc-naiyo
+  boe-iwate,administers,proc-shoyusha
+  boe-iwate,administers,proc-genbutsu
+  boe-miyagi,authority_of,pref-miyagi
+  boe-miyagi,administers,proc-license
+  boe-miyagi,administers,proc-kantei
+  boe-miyagi,administers,proc-toroku
+  boe-miyagi,administers,proc-saikofu
+  boe-miyagi,administers,proc-jusho
+  boe-miyagi,administers,proc-naiyo
+  boe-miyagi,administers,proc-shoyusha
+  boe-miyagi,administers,proc-genbutsu
+  boe-akita,authority_of,pref-akita
+  boe-akita,administers,proc-license
+  boe-akita,administers,proc-kantei
+  boe-akita,administers,proc-toroku
+  boe-akita,administers,proc-saikofu
+  boe-akita,administers,proc-jusho
+  boe-akita,administers,proc-naiyo
+  boe-akita,administers,proc-shoyusha
+  boe-akita,administers,proc-genbutsu
+  boe-yamagata,authority_of,pref-yamagata
+  boe-yamagata,administers,proc-license
+  boe-yamagata,administers,proc-kantei
+  boe-yamagata,administers,proc-toroku
+  boe-yamagata,administers,proc-saikofu
+  boe-yamagata,administers,proc-jusho
+  boe-yamagata,administers,proc-naiyo
+  boe-yamagata,administers,proc-shoyusha
+  boe-yamagata,administers,proc-genbutsu
+  boe-fukushima,authority_of,pref-fukushima
+  boe-fukushima,administers,proc-license
+  boe-fukushima,administers,proc-kantei
+  boe-fukushima,administers,proc-toroku
+  boe-fukushima,administers,proc-saikofu
+  boe-fukushima,administers,proc-jusho
+  boe-fukushima,administers,proc-naiyo
+  boe-fukushima,administers,proc-shoyusha
+  boe-fukushima,administers,proc-genbutsu
+  boe-ibaraki,authority_of,pref-ibaraki
+  boe-ibaraki,administers,proc-license
+  boe-ibaraki,administers,proc-kantei
+  boe-ibaraki,administers,proc-toroku
+  boe-ibaraki,administers,proc-saikofu
+  boe-ibaraki,administers,proc-jusho
+  boe-ibaraki,administers,proc-naiyo
+  boe-ibaraki,administers,proc-shoyusha
+  boe-ibaraki,administers,proc-genbutsu
+  boe-tochigi,authority_of,pref-tochigi
+  boe-tochigi,administers,proc-license
+  boe-tochigi,administers,proc-kantei
+  boe-tochigi,administers,proc-toroku
+  boe-tochigi,administers,proc-saikofu
+  boe-tochigi,administers,proc-jusho
+  boe-tochigi,administers,proc-naiyo
+  boe-tochigi,administers,proc-shoyusha
+  boe-tochigi,administers,proc-genbutsu
+  boe-gunma,authority_of,pref-gunma
+  boe-gunma,administers,proc-license
+  boe-gunma,administers,proc-kantei
+  boe-gunma,administers,proc-toroku
+  boe-gunma,administers,proc-saikofu
+  boe-gunma,administers,proc-jusho
+  boe-gunma,administers,proc-naiyo
+  boe-gunma,administers,proc-shoyusha
+  boe-gunma,administers,proc-genbutsu
+  boe-saitama,authority_of,pref-saitama
+  boe-saitama,administers,proc-license
+  boe-saitama,administers,proc-kantei
+  boe-saitama,administers,proc-toroku
+  boe-saitama,administers,proc-saikofu
+  boe-saitama,administers,proc-jusho
+  boe-saitama,administers,proc-naiyo
+  boe-saitama,administers,proc-shoyusha
+  boe-saitama,administers,proc-genbutsu
+  boe-chiba,authority_of,pref-chiba
+  boe-chiba,administers,proc-license
+  boe-chiba,administers,proc-kantei
+  boe-chiba,administers,proc-toroku
+  boe-chiba,administers,proc-saikofu
+  boe-chiba,administers,proc-jusho
+  boe-chiba,administers,proc-naiyo
+  boe-chiba,administers,proc-shoyusha
+  boe-chiba,administers,proc-genbutsu
+  boe-tokyo,authority_of,pref-tokyo
+  boe-tokyo,administers,proc-license
+  boe-tokyo,administers,proc-kantei
+  boe-tokyo,administers,proc-toroku
+  boe-tokyo,administers,proc-saikofu
+  boe-tokyo,administers,proc-jusho
+  boe-tokyo,administers,proc-naiyo
+  boe-tokyo,administers,proc-shoyusha
+  boe-tokyo,administers,proc-genbutsu
+  boe-kanagawa,authority_of,pref-kanagawa
+  boe-kanagawa,administers,proc-license
+  boe-kanagawa,administers,proc-kantei
+  boe-kanagawa,administers,proc-toroku
+  boe-kanagawa,administers,proc-saikofu
+  boe-kanagawa,administers,proc-jusho
+  boe-kanagawa,administers,proc-naiyo
+  boe-kanagawa,administers,proc-shoyusha
+  boe-kanagawa,administers,proc-genbutsu
+  boe-niigata,authority_of,pref-niigata
+  boe-niigata,administers,proc-license
+  boe-niigata,administers,proc-kantei
+  boe-niigata,administers,proc-toroku
+  boe-niigata,administers,proc-saikofu
+  boe-niigata,administers,proc-jusho
+  boe-niigata,administers,proc-naiyo
+  boe-niigata,administers,proc-shoyusha
+  boe-niigata,administers,proc-genbutsu
+  boe-toyama,authority_of,pref-toyama
+  boe-toyama,administers,proc-license
+  boe-toyama,administers,proc-kantei
+  boe-toyama,administers,proc-toroku
+  boe-toyama,administers,proc-saikofu
+  boe-toyama,administers,proc-jusho
+  boe-toyama,administers,proc-naiyo
+  boe-toyama,administers,proc-shoyusha
+  boe-toyama,administers,proc-genbutsu
+  boe-ishikawa,authority_of,pref-ishikawa
+  boe-ishikawa,administers,proc-license
+  boe-ishikawa,administers,proc-kantei
+  boe-ishikawa,administers,proc-toroku
+  boe-ishikawa,administers,proc-saikofu
+  boe-ishikawa,administers,proc-jusho
+  boe-ishikawa,administers,proc-naiyo
+  boe-ishikawa,administers,proc-shoyusha
+  boe-ishikawa,administers,proc-genbutsu
+  boe-fukui,authority_of,pref-fukui
+  boe-fukui,administers,proc-license
+  boe-fukui,administers,proc-kantei
+  boe-fukui,administers,proc-toroku
+  boe-fukui,administers,proc-saikofu
+  boe-fukui,administers,proc-jusho
+  boe-fukui,administers,proc-naiyo
+  boe-fukui,administers,proc-shoyusha
+  boe-fukui,administers,proc-genbutsu
+  boe-yamanashi,authority_of,pref-yamanashi
+  boe-yamanashi,administers,proc-license
+  boe-yamanashi,administers,proc-kantei
+  boe-yamanashi,administers,proc-toroku
+  boe-yamanashi,administers,proc-saikofu
+  boe-yamanashi,administers,proc-jusho
+  boe-yamanashi,administers,proc-naiyo
+  boe-yamanashi,administers,proc-shoyusha
+  boe-yamanashi,administers,proc-genbutsu
+  boe-nagano,authority_of,pref-nagano
+  boe-nagano,administers,proc-license
+  boe-nagano,administers,proc-kantei
+  boe-nagano,administers,proc-toroku
+  boe-nagano,administers,proc-saikofu
+  boe-nagano,administers,proc-jusho
+  boe-nagano,administers,proc-naiyo
+  boe-nagano,administers,proc-shoyusha
+  boe-nagano,administers,proc-genbutsu
+  boe-gifu,authority_of,pref-gifu
+  boe-gifu,administers,proc-license
+  boe-gifu,administers,proc-kantei
+  boe-gifu,administers,proc-toroku
+  boe-gifu,administers,proc-saikofu
+  boe-gifu,administers,proc-jusho
+  boe-gifu,administers,proc-naiyo
+  boe-gifu,administers,proc-shoyusha
+  boe-gifu,administers,proc-genbutsu
+  boe-shizuoka,authority_of,pref-shizuoka
+  boe-shizuoka,administers,proc-license
+  boe-shizuoka,administers,proc-kantei
+  boe-shizuoka,administers,proc-toroku
+  boe-shizuoka,administers,proc-saikofu
+  boe-shizuoka,administers,proc-jusho
+  boe-shizuoka,administers,proc-naiyo
+  boe-shizuoka,administers,proc-shoyusha
+  boe-shizuoka,administers,proc-genbutsu
+  boe-aichi,authority_of,pref-aichi
+  boe-aichi,administers,proc-license
+  boe-aichi,administers,proc-kantei
+  boe-aichi,administers,proc-toroku
+  boe-aichi,administers,proc-saikofu
+  boe-aichi,administers,proc-jusho
+  boe-aichi,administers,proc-naiyo
+  boe-aichi,administers,proc-shoyusha
+  boe-aichi,administers,proc-genbutsu
+  boe-mie,authority_of,pref-mie
+  boe-mie,administers,proc-license
+  boe-mie,administers,proc-kantei
+  boe-mie,administers,proc-toroku
+  boe-mie,administers,proc-saikofu
+  boe-mie,administers,proc-jusho
+  boe-mie,administers,proc-naiyo
+  boe-mie,administers,proc-shoyusha
+  boe-mie,administers,proc-genbutsu
+  boe-shiga,authority_of,pref-shiga
+  boe-shiga,administers,proc-license
+  boe-shiga,administers,proc-kantei
+  boe-shiga,administers,proc-toroku
+  boe-shiga,administers,proc-saikofu
+  boe-shiga,administers,proc-jusho
+  boe-shiga,administers,proc-naiyo
+  boe-shiga,administers,proc-shoyusha
+  boe-shiga,administers,proc-genbutsu
+  boe-kyoto,authority_of,pref-kyoto
+  boe-kyoto,administers,proc-license
+  boe-kyoto,administers,proc-kantei
+  boe-kyoto,administers,proc-toroku
+  boe-kyoto,administers,proc-saikofu
+  boe-kyoto,administers,proc-jusho
+  boe-kyoto,administers,proc-naiyo
+  boe-kyoto,administers,proc-shoyusha
+  boe-kyoto,administers,proc-genbutsu
+  boe-osaka,authority_of,pref-osaka
+  boe-osaka,administers,proc-license
+  boe-osaka,administers,proc-kantei
+  boe-osaka,administers,proc-toroku
+  boe-osaka,administers,proc-saikofu
+  boe-osaka,administers,proc-jusho
+  boe-osaka,administers,proc-naiyo
+  boe-osaka,administers,proc-shoyusha
+  boe-osaka,administers,proc-genbutsu
+  boe-hyogo,authority_of,pref-hyogo
+  boe-hyogo,administers,proc-license
+  boe-hyogo,administers,proc-kantei
+  boe-hyogo,administers,proc-toroku
+  boe-hyogo,administers,proc-saikofu
+  boe-hyogo,administers,proc-jusho
+  boe-hyogo,administers,proc-naiyo
+  boe-hyogo,administers,proc-shoyusha
+  boe-hyogo,administers,proc-genbutsu
+  boe-nara,authority_of,pref-nara
+  boe-nara,administers,proc-license
+  boe-nara,administers,proc-kantei
+  boe-nara,administers,proc-toroku
+  boe-nara,administers,proc-saikofu
+  boe-nara,administers,proc-jusho
+  boe-nara,administers,proc-naiyo
+  boe-nara,administers,proc-shoyusha
+  boe-nara,administers,proc-genbutsu
+  boe-wakayama,authority_of,pref-wakayama
+  boe-wakayama,administers,proc-license
+  boe-wakayama,administers,proc-kantei
+  boe-wakayama,administers,proc-toroku
+  boe-wakayama,administers,proc-saikofu
+  boe-wakayama,administers,proc-jusho
+  boe-wakayama,administers,proc-naiyo
+  boe-wakayama,administers,proc-shoyusha
+  boe-wakayama,administers,proc-genbutsu
+  boe-tottori,authority_of,pref-tottori
+  boe-tottori,administers,proc-license
+  boe-tottori,administers,proc-kantei
+  boe-tottori,administers,proc-toroku
+  boe-tottori,administers,proc-saikofu
+  boe-tottori,administers,proc-jusho
+  boe-tottori,administers,proc-naiyo
+  boe-tottori,administers,proc-shoyusha
+  boe-tottori,administers,proc-genbutsu
+  boe-shimane,authority_of,pref-shimane
+  boe-shimane,administers,proc-license
+  boe-shimane,administers,proc-kantei
+  boe-shimane,administers,proc-toroku
+  boe-shimane,administers,proc-saikofu
+  boe-shimane,administers,proc-jusho
+  boe-shimane,administers,proc-naiyo
+  boe-shimane,administers,proc-shoyusha
+  boe-shimane,administers,proc-genbutsu
+  boe-okayama,authority_of,pref-okayama
+  boe-okayama,administers,proc-license
+  boe-okayama,administers,proc-kantei
+  boe-okayama,administers,proc-toroku
+  boe-okayama,administers,proc-saikofu
+  boe-okayama,administers,proc-jusho
+  boe-okayama,administers,proc-naiyo
+  boe-okayama,administers,proc-shoyusha
+  boe-okayama,administers,proc-genbutsu
+  boe-hiroshima,authority_of,pref-hiroshima
+  boe-hiroshima,administers,proc-license
+  boe-hiroshima,administers,proc-kantei
+  boe-hiroshima,administers,proc-toroku
+  boe-hiroshima,administers,proc-saikofu
+  boe-hiroshima,administers,proc-jusho
+  boe-hiroshima,administers,proc-naiyo
+  boe-hiroshima,administers,proc-shoyusha
+  boe-hiroshima,administers,proc-genbutsu
+  boe-yamaguchi,authority_of,pref-yamaguchi
+  boe-yamaguchi,administers,proc-license
+  boe-yamaguchi,administers,proc-kantei
+  boe-yamaguchi,administers,proc-toroku
+  boe-yamaguchi,administers,proc-saikofu
+  boe-yamaguchi,administers,proc-jusho
+  boe-yamaguchi,administers,proc-naiyo
+  boe-yamaguchi,administers,proc-shoyusha
+  boe-yamaguchi,administers,proc-genbutsu
+  boe-tokushima,authority_of,pref-tokushima
+  boe-tokushima,administers,proc-license
+  boe-tokushima,administers,proc-kantei
+  boe-tokushima,administers,proc-toroku
+  boe-tokushima,administers,proc-saikofu
+  boe-tokushima,administers,proc-jusho
+  boe-tokushima,administers,proc-naiyo
+  boe-tokushima,administers,proc-shoyusha
+  boe-tokushima,administers,proc-genbutsu
+  boe-kagawa,authority_of,pref-kagawa
+  boe-kagawa,administers,proc-license
+  boe-kagawa,administers,proc-kantei
+  boe-kagawa,administers,proc-toroku
+  boe-kagawa,administers,proc-saikofu
+  boe-kagawa,administers,proc-jusho
+  boe-kagawa,administers,proc-naiyo
+  boe-kagawa,administers,proc-shoyusha
+  boe-kagawa,administers,proc-genbutsu
+  boe-ehime,authority_of,pref-ehime
+  boe-ehime,administers,proc-license
+  boe-ehime,administers,proc-kantei
+  boe-ehime,administers,proc-toroku
+  boe-ehime,administers,proc-saikofu
+  boe-ehime,administers,proc-jusho
+  boe-ehime,administers,proc-naiyo
+  boe-ehime,administers,proc-shoyusha
+  boe-ehime,administers,proc-genbutsu
+  boe-kochi,authority_of,pref-kochi
+  boe-kochi,administers,proc-license
+  boe-kochi,administers,proc-kantei
+  boe-kochi,administers,proc-toroku
+  boe-kochi,administers,proc-saikofu
+  boe-kochi,administers,proc-jusho
+  boe-kochi,administers,proc-naiyo
+  boe-kochi,administers,proc-shoyusha
+  boe-kochi,administers,proc-genbutsu
+  boe-fukuoka,authority_of,pref-fukuoka
+  boe-fukuoka,administers,proc-license
+  boe-fukuoka,administers,proc-kantei
+  boe-fukuoka,administers,proc-toroku
+  boe-fukuoka,administers,proc-saikofu
+  boe-fukuoka,administers,proc-jusho
+  boe-fukuoka,administers,proc-naiyo
+  boe-fukuoka,administers,proc-shoyusha
+  boe-fukuoka,administers,proc-genbutsu
+  boe-saga,authority_of,pref-saga
+  boe-saga,administers,proc-license
+  boe-saga,administers,proc-kantei
+  boe-saga,administers,proc-toroku
+  boe-saga,administers,proc-saikofu
+  boe-saga,administers,proc-jusho
+  boe-saga,administers,proc-naiyo
+  boe-saga,administers,proc-shoyusha
+  boe-saga,administers,proc-genbutsu
+  boe-nagasaki,authority_of,pref-nagasaki
+  boe-nagasaki,administers,proc-license
+  boe-nagasaki,administers,proc-kantei
+  boe-nagasaki,administers,proc-toroku
+  boe-nagasaki,administers,proc-saikofu
+  boe-nagasaki,administers,proc-jusho
+  boe-nagasaki,administers,proc-naiyo
+  boe-nagasaki,administers,proc-shoyusha
+  boe-nagasaki,administers,proc-genbutsu
+  boe-kumamoto,authority_of,pref-kumamoto
+  boe-kumamoto,administers,proc-license
+  boe-kumamoto,administers,proc-kantei
+  boe-kumamoto,administers,proc-toroku
+  boe-kumamoto,administers,proc-saikofu
+  boe-kumamoto,administers,proc-jusho
+  boe-kumamoto,administers,proc-naiyo
+  boe-kumamoto,administers,proc-shoyusha
+  boe-kumamoto,administers,proc-genbutsu
+  boe-oita,authority_of,pref-oita
+  boe-oita,administers,proc-license
+  boe-oita,administers,proc-kantei
+  boe-oita,administers,proc-toroku
+  boe-oita,administers,proc-saikofu
+  boe-oita,administers,proc-jusho
+  boe-oita,administers,proc-naiyo
+  boe-oita,administers,proc-shoyusha
+  boe-oita,administers,proc-genbutsu
+  boe-miyazaki,authority_of,pref-miyazaki
+  boe-miyazaki,administers,proc-license
+  boe-miyazaki,administers,proc-kantei
+  boe-miyazaki,administers,proc-toroku
+  boe-miyazaki,administers,proc-saikofu
+  boe-miyazaki,administers,proc-jusho
+  boe-miyazaki,administers,proc-naiyo
+  boe-miyazaki,administers,proc-shoyusha
+  boe-miyazaki,administers,proc-genbutsu
+  boe-kagoshima,authority_of,pref-kagoshima
+  boe-kagoshima,administers,proc-license
+  boe-kagoshima,administers,proc-kantei
+  boe-kagoshima,administers,proc-toroku
+  boe-kagoshima,administers,proc-saikofu
+  boe-kagoshima,administers,proc-jusho
+  boe-kagoshima,administers,proc-naiyo
+  boe-kagoshima,administers,proc-shoyusha
+  boe-kagoshima,administers,proc-genbutsu
+  boe-okinawa,authority_of,pref-okinawa
+  boe-okinawa,administers,proc-license
+  boe-okinawa,administers,proc-kantei
+  boe-okinawa,administers,proc-toroku
+  boe-okinawa,administers,proc-saikofu
+  boe-okinawa,administers,proc-jusho
+  boe-okinawa,administers,proc-naiyo
+  boe-okinawa,administers,proc-shoyusha
+  boe-okinawa,administers,proc-genbutsu
+  boe-tokyo,prescribes,form-tokyo-geometry
+  form-tokyo-geometry,form_for,proc-license
+  form-tokyo-geometry,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-geometry
+  boe-tokyo,prescribes,form-tokyo-kantei
+  form-tokyo-kantei,form_for,proc-kantei
+  form-tokyo-kantei,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-kantei
+  boe-tokyo,prescribes,form-tokyo-toroku
+  form-tokyo-toroku,form_for,proc-toroku
+  form-tokyo-toroku,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-toroku
+  boe-tokyo,prescribes,form-tokyo-saikofu
+  form-tokyo-saikofu,form_for,proc-saikofu
+  form-tokyo-saikofu,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-saikofu
+  boe-tokyo,prescribes,form-tokyo-jusho
+  form-tokyo-jusho,form_for,proc-jusho
+  form-tokyo-jusho,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-jusho
+  boe-tokyo,prescribes,form-tokyo-naiyo
+  form-tokyo-naiyo,form_for,proc-naiyo
+  form-tokyo-naiyo,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-naiyo
+  boe-tokyo,prescribes,form-tokyo-shoyusha
+  form-tokyo-shoyusha,form_for,proc-shoyusha
+  form-tokyo-shoyusha,addressed_to,boe-tokyo
+  pdf-studio,replicates,form-tokyo-shoyusha
+  boe-chiba,prescribes,form-chiba-toroku
+  form-chiba-toroku,form_for,proc-toroku
+  form-chiba-toroku,addressed_to,boe-chiba
+  boe-chiba,prescribes,form-chiba-genbutsu
+  form-chiba-genbutsu,form_for,proc-genbutsu
+  form-chiba-genbutsu,addressed_to,boe-chiba
+  boe-chiba,prescribes,form-chiba-license
+  form-chiba-license,form_for,proc-license
+  form-chiba-license,addressed_to,boe-chiba
+  boe-kanagawa,prescribes,form-kanagawa-toroku
+  form-kanagawa-toroku,form_for,proc-toroku
+  form-kanagawa-toroku,addressed_to,boe-kanagawa
+  boe-kanagawa,prescribes,form-kanagawa-license
+  form-kanagawa-license,form_for,proc-license
+  form-kanagawa-license,addressed_to,boe-kanagawa
