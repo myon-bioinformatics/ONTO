@@ -45,9 +45,7 @@ class PortfolioPageGraphTests(unittest.TestCase):
         self.assertTrue(pagerank["converged"] and eigenvector["converged"])
         measured = {
             "degree": ga.degree_centrality(graph, direction="both"),
-            "closeness": ga.closeness_centrality(graph, direction="both"),
-            "harmonic": ga.harmonic_centrality(graph, direction="both"),
-            "betweenness": ga.betweenness_centrality(graph, direction="both"),
+            **ga.path_centralities(graph, direction="both"),
             "pagerank": pagerank["scores"],
             "eigenvector": eigenvector["scores"],
         }
