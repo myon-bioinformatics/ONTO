@@ -50,10 +50,14 @@ class GraphAlgorithmsTest(unittest.TestCase):
                 for predicates in (None, ("r",), ("s",)):
                     adj = ga._adjacency(g, predicates, direction)
                     scores = dict.fromkeys(adj, 0.0)
+                    closeness, harmonic = {}, {}
                     for start in adj:
                         expected = reference(adj, start)
                         self.assertEqual(ga._unweighted(adj, start), expected)
-                        _, sigma, parents, order = expected
+                        distances, sigma, parents, order = expected
+                        reached, total = len(distances) - 1, sum(distances.values())
+                        closeness[start] = reached / total * reached / (len(adj) - 1) if total else 0.0
+                        harmonic[start] = math.fsum(1 / d for d in distances.values() if d)
                         delta = dict.fromkeys(order, 0.0)
                         for node in reversed(order):
                             for parent in parents[node]:
@@ -62,9 +66,49 @@ class GraphAlgorithmsTest(unittest.TestCase):
                                 scores[node] += delta[node]
                     if direction == "both":
                         scores = {node: value / 2 for node, value in scores.items()}
-                    got = ga.betweenness_centrality(g, predicates=predicates, direction=direction)
-                    self.assertEqual(list(got), list(scores))
-                    self.assertEqual([v.hex() for v in got.values()], [v.hex() for v in scores.values()])
+                    expected_maps = {"closeness": closeness, "harmonic": harmonic, "betweenness": scores}
+                    options = dict(predicates=predicates, direction=direction)
+                    combined = ga.path_centralities(g, **options)
+                    self.assertEqual(list(combined), list(expected_maps))
+                    for name, expected_map in expected_maps.items():
+                        for got in (combined[name], getattr(ga, name + "_centrality")(g, **options)):
+                            self.assertEqual(list(got), list(expected_map))
+                            self.assertEqual([v.hex() for v in got.values()],
+                                             [v.hex() for v in expected_map.values()])
+
+    def test_path_centralities_reuses_projection_and_traversal_without_caching(self):
+        from unittest.mock import patch
+
+        g = graph("abcdz", [("a", "r", "b"), ("a", "s", "b"), ("b", "r", "c"),
+                            ("c", "r", "c"), ("c", "s", "d")])
+        options = dict(direction="both", predicates=("r",))
+        before = (list(g.nodes), list(g.edges))
+        with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+              patch.object(ga, "_unweighted", wraps=ga._unweighted) as search):
+            combined = ga.path_centralities(g, **options)
+            self.assertEqual(projection.call_count, 1)
+            self.assertEqual(search.call_count, len(g.nodes))
+            projection.reset_mock()
+            search.reset_mock()
+            separate = {name: getattr(ga, name + "_centrality")(g, **options) for name in combined}
+            self.assertEqual(combined, separate)
+            self.assertEqual(projection.call_count, 3)
+            self.assertEqual(search.call_count, 3 * len(g.nodes))
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+        self.assertTrue(all(scores["z"] == 0.0 for scores in combined.values()))
+        g.link("c", "r", "z")
+        refreshed = ga.path_centralities(g, **options)
+        self.assertGreater(refreshed["closeness"]["z"], 0.0)
+        self.assertEqual(combined["closeness"]["z"], 0.0)
+        for nodes in ("", "x"):
+            empty_or_single = graph(nodes, [])
+            self.assertEqual(ga.path_centralities(empty_or_single),
+                             {name: dict.fromkeys(nodes, 0.0) for name in combined})
+        with self.assertRaisesRegex(ValueError, "invalid direction"):
+            ga.path_centralities(g, direction="invalid")
+        for predicates in ("r", ("",), (1,)):
+            with self.subTest(predicates=predicates), self.assertRaises(ValueError):
+                ga.path_centralities(g, predicates=predicates)
 
     def test_longest_selected_shortest_path_matches_nested_public_calls(self):
         import random

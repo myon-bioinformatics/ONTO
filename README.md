@@ -221,6 +221,8 @@ eccentricity・radius・diameter、同一コミュニティ指標も公開しま
 次数の正本は `degree_counts`（並行関係と自己ループを含む入・出・合計次数）と
 `degree_centrality`（必要時に正規化）、弱連結成分は
 `weakly_connected_components`（孤立ノードを含む既存 Graph の探索）です。
+同じ投影で近接・調和・媒介中心性を求める場合は `path_centralities` を利用すると、
+各始点の幅優先探索を一度だけ実行し、個別 API と同じ値を返します。
 `dag_longest_paths` は既存の依存順序と循環検査を使い、重み付きの最大距離と
 前駆ノードを返します。TopOntoLogy などでは結果を専門的な構造分析・集計に利用します。
 既存の消費側の生データ重複件数・ID型・循環証跡を変更する移行は行いません。
