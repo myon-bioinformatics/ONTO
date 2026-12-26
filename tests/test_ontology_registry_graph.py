@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import math
 import unittest
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
+from multiprocessing import get_context
 from pathlib import Path
 
 from ontolib import graph_algorithms as ga
@@ -265,6 +268,45 @@ def evaluate_containment(graph):
     }
 
 
+def _check_registered_graph(item, *, schema, limit):
+    """Check one graph against its stored centrality and containment measurements."""
+    check = unittest.TestCase()
+    built = kg.build_graph(item["nodes"], item["edges"], schema=schema)
+    check.assertEqual(built["schema"], "onto.ontology-registry-graph/1", item["name"])
+    graph = typed_graph(item)
+    pagerank = ga.pagerank(graph, direction="both", max_iterations=limit)
+    eigenvector = ga.eigenvector_centrality(graph, direction="both", max_iterations=limit)
+    check.assertTrue(pagerank["converged"] and eigenvector["converged"], item["name"])
+    measured = {
+        "degree": ga.degree_centrality(graph, direction="both"),
+        **ga.path_centralities(graph, direction="both"),
+        "pagerank": pagerank["scores"],
+        "eigenvector": eigenvector["scores"],
+    }
+    check.assertEqual({node["id"] for node in item["nodes"]}, set(graph.nodes))
+    for node in item["nodes"]:
+        for measure in MEASURES:
+            check.assertTrue(
+                math.isclose(node[measure], measured[measure][node["id"]], rel_tol=0, abs_tol=1e-12),
+                (item["name"], node["id"], measure),
+            )
+    form = graph_form(item)
+    check.assertEqual(item["form"], form, item["name"])
+    if form != "containment":
+        check.assertNotIn("algorithms", item)
+        return False
+    fresh = evaluate_containment(graph)
+    stored = item["algorithms"]
+    check.assertEqual(stored["feasible"], fresh["feasible"], item["name"])
+    check.assertEqual(stored["blocked"], fresh["blocked"], item["name"])
+    check.assertEqual(stored["limited"], fresh["limited"], item["name"])
+    check.assertEqual(stored["needs_input"], fresh["needs_input"], item["name"])
+    check.assertEqual(set(stored["measures"]), set(fresh["measures"]))
+    for key, value in fresh["measures"].items():
+        check.assertTrue(_close(stored["measures"][key], value), (item["name"], key))
+    return True
+
+
 class OntologyRegistryGraphTests(unittest.TestCase):
     def test_stored_scores_match_the_registered_graphs(self):
         record = load_record()
@@ -306,43 +348,14 @@ class OntologyRegistryGraphTests(unittest.TestCase):
             "simulation:ffss-stave-roof",
         ):
             self.assertIn(expected, names)
-        containment = 0
-        for item in record["graphs"]:
-            built = kg.build_graph(item["nodes"], item["edges"], schema=record["schema"])
-            self.assertEqual(built["schema"], "onto.ontology-registry-graph/1")
-            graph = typed_graph(item)
-            limit = record["evaluation"]["max_iterations"]
-            pagerank = ga.pagerank(graph, direction="both", max_iterations=limit)
-            eigenvector = ga.eigenvector_centrality(graph, direction="both", max_iterations=limit)
-            self.assertTrue(pagerank["converged"] and eigenvector["converged"], item["name"])
-            measured = {
-                "degree": ga.degree_centrality(graph, direction="both"),
-                **ga.path_centralities(graph, direction="both"),
-                "pagerank": pagerank["scores"],
-                "eigenvector": eigenvector["scores"],
-            }
-            self.assertEqual({node["id"] for node in item["nodes"]}, set(graph.nodes))
-            for node in item["nodes"]:
-                for measure in MEASURES:
-                    self.assertTrue(
-                        math.isclose(node[measure], measured[measure][node["id"]], rel_tol=0, abs_tol=1e-12),
-                        (item["name"], node["id"], measure),
-                    )
-            form = graph_form(item)
-            self.assertEqual(item["form"], form, item["name"])
-            if form != "containment":
-                self.assertNotIn("algorithms", item)
-                continue
-            containment += 1
-            fresh = evaluate_containment(graph)
-            stored = item["algorithms"]
-            self.assertEqual(stored["feasible"], fresh["feasible"], item["name"])
-            self.assertEqual(stored["blocked"], fresh["blocked"], item["name"])
-            self.assertEqual(stored["limited"], fresh["limited"], item["name"])
-            self.assertEqual(stored["needs_input"], fresh["needs_input"], item["name"])
-            self.assertEqual(set(stored["measures"]), set(fresh["measures"]))
-            for key, value in fresh["measures"].items():
-                self.assertTrue(_close(stored["measures"][key], value), (item["name"], key))
+        check_graph = partial(
+            _check_registered_graph,
+            schema=record["schema"],
+            limit=record["evaluation"]["max_iterations"],
+        )
+        # Each graph is read-only. Map reports failures in the original input order.
+        with ProcessPoolExecutor(max_workers=2, mp_context=get_context("spawn")) as pool:
+            containment = sum(pool.map(check_graph, record["graphs"]))
         self.assertEqual(containment, 85)
         wave = next(item for item in record["graphs"] if item["name"] == "ontautology:examples/wave-profiles.json")
         self.assertEqual(wave["form"], "containment")
