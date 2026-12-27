@@ -1,6 +1,8 @@
 """Prefecture-specific administrative forms (ONTO #138) stay linked to their procedures and authorities."""
 from __future__ import annotations
 
+import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -26,6 +28,18 @@ class PrefecturalFormsTests(unittest.TestCase):
         self.assertEqual(ontology.violations(data, data["vocabulary"]), [])
         built = kg.build_graph(data["nodes"], data["edges"], schema=data["schema"])
         self.assertEqual(len(built["nodes"]), len(data["nodes"]))
+
+    @unittest.skipUnless(importlib.util.find_spec("rdflib"), "reading Turtle back needs the exchange extra")
+    def test_the_guides_are_already_graphs_and_come_back_from_turtle(self):
+        """🐢 A definition whose original is ``nodes`` and ``edges`` needs no ``graph:`` entry; nothing is registered again for RDF."""
+        import rdflib
+
+        order = lambda rows: sorted(rows, key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False))
+        for path in (GRAPH, GRAPH.with_name("housing-contract.toon"), ROOT / "examples/social-strategy/case.toon"):
+            data = toon.parse_toon(path.read_text(encoding="utf-8"))
+            with self.subTest(path=path.name):
+                back = ontology.typed_graph(rdflib.Graph().parse(data=ontology.turtle(data, relations=data["vocabulary"]), format="turtle"))
+                self.assertEqual((order(back["nodes"]), order(back["edges"])), (order(data["nodes"]), order(data["edges"])))
 
     def test_every_prefecture_has_one_board_administering_each_procedure(self):
         data = load()

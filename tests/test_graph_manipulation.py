@@ -630,6 +630,27 @@ class TableGraph(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 kg.table_graph({**site, **change}, shape)
 
+    def test_two_repositories_tables_with_one_key_add_up_and_a_contradiction_is_refused(self):
+        """🗝️ A mapping's own keys are a key column too: names kept in one repository reach the node another one describes."""
+        faces = kg.table_graph({"faces": [{"emoji": "😀", "feeling": "喜び"}, {"emoji": "🫥", "feeling": "無"}]},
+                               {"nodes": [{"table": "faces", "id": "emoji", "type": "Emoji", "key": True}],
+                                "edges": [{"table": "faces", "column": "feeling", "relation": "shows", "type": "Feeling"}]})
+        shape = {"nodes": [{"table": "names", "id": "key", "type": "Emoji", "name": "value", "key": True}]}
+        names = kg.table_graph({"names": {"😀": "grinning face", "🔥": "fire"}}, shape)
+        before = deepcopy([faces, names])
+        for order in ([faces, names], [names, faces]):
+            joined = {node["id"]: node for node in kg.join_graphs(order)["nodes"] if node["type"] == "Emoji"}
+            self.assertEqual({key: (node["name"], sorted(node["key"])) for key, node in joined.items()}, {
+                "Emoji:😀": ("grinning face", ["faces.emoji", "names.key"]), "Emoji:🫥": ("🫥", ["faces.emoji"]), "Emoji:🔥": ("fire", ["names.key"])})
+        self.assertEqual([faces, names], before)
+        with self.assertRaisesRegex(ValueError, "Emoji:😀 is described twice, with another name in another graph"):
+            kg.join_graphs([names, kg.table_graph({"names": {"😀": "smile"}}, shape)])
+        handles = {"nodes": [{"table": "names", "id": "key", "type": "Emoji", "name": "value"}]}   # no key: a handle, and nothing is said of keys
+        self.assertEqual(kg.table_graph({"names": {"fire": "火", "wind": {"value": None, "since": 1}}}, handles)["nodes"],
+                         [{"id": "fire", "type": "Emoji", "name": "火"}, {"id": "wind", "type": "Emoji", "since": 1}])
+        with self.assertRaisesRegex(ValueError, "fire differs"):
+            kg.join_graphs([kg.table_graph({"names": {"fire": name}}, handles) for name in ("火", "炎")])
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
