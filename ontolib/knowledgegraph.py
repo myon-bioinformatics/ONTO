@@ -220,6 +220,10 @@ def record_graph(value, *, source):
     return dict(result, root=root, source=source, record_sha256=hashlib.sha256(model.encode("utf-8")).hexdigest())
 
 
+def _canonical_json(obj):
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False)
+
+
 def record_from_graph(graph):
     """Recover the parsed record from a complete structural projection, not a graph slice.
 
@@ -276,8 +280,7 @@ def record_from_graph(graph):
         raise ValueError("record graph requires a root id")
     value = restore(checked["root"])
     rebuilt = record_graph(value, source=checked.get("source"))
-    canonical = lambda obj: json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False)
-    if seen != set(nodes) or canonical(rebuilt) != canonical(checked):
+    if seen != set(nodes) or _canonical_json(rebuilt) != _canonical_json(checked):
         raise ValueError("record graph is incomplete or differs from the canonical projection")
     return value
 
@@ -419,7 +422,7 @@ def _add_up(said, node, where):
     own = said["id"].partition(":")[2]
     said["key"] = list(dict.fromkeys([*said["key"], *node["key"]]))
     node = {title: cell for title, cell in node.items() if title != "key" and not (title == "name" and cell == own)}
-    if other := [title for title in node if title in said and said[title] != node[title] and not (title == "name" and said[title] == own)]:
+    if other := [title for title in node if title in said and _canonical_json(said[title]) != _canonical_json(node[title]) and not (title == "name" and said[title] == own)]:
         raise ValueError(f"{said['id']} is described twice, with another {other[0]} in {where}")
     said.update(node)
 
@@ -438,7 +441,7 @@ def join_graphs(graphs):
             said = nodes.setdefault(node["id"], node)
             if pointed(said):
                 nodes[node["id"]] = node
-            elif said != node and not pointed(node):
+            elif said is not node and not pointed(node) and _canonical_json(said) != _canonical_json(node):
                 if not (keyed(said) and keyed(node)):
                     raise ValueError(f"{node['id']} differs between the graphs")
                 nodes[node["id"]] = said = {**said}   # a graph that was given stays as it was
