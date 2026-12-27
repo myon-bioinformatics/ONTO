@@ -1,4 +1,6 @@
 """OWL named-axiom inspection and SHACL optional validation boundaries."""
+import contextlib
+import io
 import json
 import os
 import stat
@@ -10,6 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import onto
 from ontolib import ontology
 from ontolib import shacl
 
@@ -211,6 +214,21 @@ class LeanrdfEngineTests(unittest.TestCase):
                 patch("ontolib.shacl.shutil.which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "unverified, not a pass"):
                 shacl.check(self.data, self.shapes, engine="leanrdf")
+
+    def test_timeout_is_explicit_error_exit_2(self):
+        self.binary.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(30)\n")
+        self.data.write_text("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n")
+        with patch("ontolib.shacl.LEANRDF_TIMEOUT", 0.5):
+            with self.assertRaisesRegex(RuntimeError, "timed out.*unverified, not a pass"):
+                shacl.check(self.data, self.shapes, engine="leanrdf", binary=self.binary)
+            # In-process so the patched timeout applies to the CLI path too.
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as caught:
+                onto.main(["shacl", str(self.data), str(self.shapes),
+                           "--engine", "leanrdf", "--leanrdf-bin", str(self.binary)])
+        self.assertEqual(caught.exception.code, 2, stderr.getvalue())
+        self.assertIn("timed out", stderr.getvalue())
+        self.assertNotIn("Traceback", stderr.getvalue())
 
     def test_engine_and_inference_are_explicit(self):
         with self.assertRaisesRegex(ValueError, "engine"):
