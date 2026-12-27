@@ -143,6 +143,40 @@ class TypedGraphContract(unittest.TestCase):
                 cwd=temporary, text=True, capture_output=True, timeout=15)
             self.assertEqual(runpy_result.returncode, 0, runpy_result.stderr)
 
+    def test_optional_graph_formats_in_a_single_file_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "onto.py"
+            target.write_bytes((ROOT / "onto.py").read_bytes())
+            script = """
+import json
+import runpy
+from pathlib import Path
+
+api = runpy.run_path("onto.py")
+read, dump = api["_read_graph"], api["_dump"]
+graph = {"nodes": [{"id": "n"}], "edges": []}
+path = Path("graph.json")
+path.write_text(json.dumps(graph), encoding="utf-8")
+assert read(path) == graph
+assert json.loads(dump(graph, "json")) == graph
+
+path.write_text('{"graph": {}}', encoding="utf-8")
+for operation, args, message in (
+    (read, (path,), "project table definitions"),
+    (read, (Path("graph.ttl"),), "read or write RDF graphs"),
+    (dump, (graph, "turtle"), "read or write RDF graphs"),
+):
+    try:
+        operation(*args)
+    except ValueError as exc:
+        assert message in str(exc), str(exc)
+    else:
+        raise AssertionError(message)
+"""
+            result = subprocess.run([sys.executable, "-I", "-S", "-c", script],
+                                    cwd=temporary, text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
