@@ -322,9 +322,11 @@ def table_graph(data, shape=None, *, scope=""):
     shape = data.get("graph") if shape is None else shape
     if (not isinstance(shape, dict) or set(shape) - {"type", "name", "nodes", "edges"} or not (shape.get("type") or shape.get("nodes"))):
         raise ValueError("a table graph's shape takes nodes, edges, and type and name for the definition itself")
-    places, pointers = shape.get("nodes") or [], shape.get("edges") or []
+    places, pointers = shape.get("nodes"), shape.get("edges")
+    places = [] if places is None else places
+    pointers = [] if pointers is None else pointers
     for rows, columns, needed in ((places, "table id type name key relation", {"table", "id"}), (pointers, "table column relation type split", {"column", "relation", "type"})):
-        if any(not isinstance(row, dict) or set(row) - set(columns.split()) or any(not row.get(key) for key in needed) for row in rows):
+        if not isinstance(rows, (list, tuple)) or any(not isinstance(row, dict) or set(row) - set(columns.split()) or any(not row.get(key) for key in needed) for row in rows):
             raise ValueError(f"a row of a table graph's shape takes {columns} and needs {', '.join(sorted(needed))}")
     tables = {row["table"] for row in places} | ({""} if shape.get("type") else set())
     if stray := {row.get("table") or "" for row in pointers} - tables:
