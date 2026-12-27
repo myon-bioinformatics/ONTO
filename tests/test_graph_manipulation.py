@@ -18,6 +18,56 @@ ROOT = Path(__file__).resolve().parents[1]
 toon = cli_args.load_vendored("onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
 
 
+class DefinitionGraph(unittest.TestCase):
+    def source(self, raw, path="definition.toon"):
+        import hashlib
+        return {"id": path, "sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest()}
+
+    def test_same_toon_is_recovered_with_order_types_and_evidence(self):
+        raw = """calculation:
+  symbols[2]{symbol,label,value,unit}:
+    P,送る電力,1000,W
+    V,電圧,100,V
+  results[1]{symbol,label,expression,unit}:
+    I,電流,P / V,A
+"""
+        record = toon.parse_toon(raw)
+        graph = kg.record_graph(record, source=self.source(raw))
+        self.assertEqual(kg.record_from_graph(graph), record)
+        self.assertEqual(kg.record_from_graph(toon.parse_toon(toon.dump_toon(graph))), record)
+        by_path = {n["pointer"]: n for n in graph["nodes"]}
+        self.assertEqual(by_path["/calculation/results/0/expression"]["value"], "P / V")
+        self.assertEqual(by_path["/calculation/symbols/0/value"]["type"], "Integer")
+        self.assertEqual({e["kind"] for e in graph["edges"]}, {"hasField", "hasItem"})
+        self.assertEqual(graph["source"], self.source(raw))
+        self.assertEqual(len(graph["nodes"]), len(graph["edges"]) + 1)
+        self.assertNotEqual(graph["root"], kg.record_graph(record, source=self.source(raw, "other.toon"))["root"])
+
+    def test_record_projection_preserves_empty_and_escaped_paths_and_scalar_types(self):
+        value = {"a/b": [1, True, 1.0, -0.0, None, "", {}], "~": {"": []}}
+        raw = json.dumps(value, ensure_ascii=False)
+        graph = kg.record_graph(value, source=self.source(raw))
+        restored = kg.record_from_graph(graph)
+        self.assertEqual(json.dumps(restored, ensure_ascii=False), raw)
+        self.assertEqual({n["pointer"] for n in graph["nodes"]}, {"", "/a~1b", *[f"/a~1b/{i}" for i in range(7)], "/~0", "/~0/"})
+        types = {n["pointer"]: n["type"] for n in graph["nodes"]}
+        self.assertEqual((types["/a~1b/0"], types["/a~1b/1"], types["/a~1b/2"]), ("Integer", "Boolean", "Number"))
+
+    def test_actual_project_toon_graph_roundtrip_and_rejected_partial_graph(self):
+        raw = (ROOT / "examples/portfolio-page-graph.toon").read_text(encoding="utf-8")
+        original = toon.parse_toon(raw)
+        graph = kg.record_graph(original, source=self.source(raw, "examples/portfolio-page-graph.toon"))
+        self.assertEqual(kg.record_from_graph(graph), original)
+        for corrupt in (kg.slice_graph(graph, graph["root"], depth=1), {**graph, "root": []},
+                        {**graph, "edges": graph["edges"][:-1]}):
+            with self.subTest(), self.assertRaises(ValueError):
+                kg.record_from_graph(corrupt)
+        cycle = []; cycle.append(cycle)
+        for invalid in (cycle, {1: "nonstring key"}, float("nan")):
+            with self.subTest(), self.assertRaises(ValueError):
+                kg.record_graph(invalid, source=self.source("invalid"))
+
+
 class GraphManipulation(unittest.TestCase):
     def setUp(self):
         self.graph = {

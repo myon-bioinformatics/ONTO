@@ -1,11 +1,13 @@
 """Inspect and search directed graphs supplied by callers (Mermaid drawing: ontolib/relation_mermaid.py, DRAgoWing's)."""
 import base64
+import hashlib
+import json
 import math
 import re
 import unicodedata
 from collections import Counter
 
-__all__ = ["text_grams", "vector_index", "search", "pack_vector", "unpack_vector", "numeric_index"]
+__all__ = ["text_grams", "vector_index", "search", "pack_vector", "unpack_vector", "numeric_index", "record_graph", "record_from_graph"]
 
 
 # 🧮 Vectors for a graph's nodes, so a word finds its node: one lexical index (any host, no model) and, when a host has
@@ -154,6 +156,114 @@ def build_graph(nodes, edges, *, schema=None):
             raise ValueError("schema must be a nonempty string")
         graph["schema"] = schema
     return graph
+
+
+def record_graph(value, *, source):
+    """Project a parsed JSON/TOON definition as a reversible, source-scoped graph.
+
+    Source contains a nonempty id and SHA-256 of the author's original bytes.
+    Field names, array positions, scalar types and values are structural facts;
+    this projection infers no domain relation or physical observation. The same
+    parsed value remains suitable for the owning implementation's validator.
+    """
+    if (not isinstance(source, dict) or not isinstance(source.get("id"), str)
+            or not source["id"] or not isinstance(source.get("sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", source["sha256"])):
+        raise ValueError("source needs an id and SHA-256 of the original bytes")
+    # Preserve the entire source reference, but refuse non-JSON metadata.
+    source = json.loads(json.dumps(source, ensure_ascii=False, allow_nan=False))
+    identity = json.dumps([source["id"], source["sha256"]], ensure_ascii=False, separators=(",", ":"))
+    root = "record:" + hashlib.sha256(identity.encode("utf-8")).hexdigest() + "#"
+    nodes, edges, active = [], [], set()
+    types = {dict: "Object", list: "Array", str: "String", int: "Integer",
+             float: "Number", bool: "Boolean", type(None): "Null"}
+
+    def visit(item, pointer, name):
+        kind = types.get(type(item))
+        if kind is None or (type(item) is float and not math.isfinite(item)):
+            raise ValueError("record graph needs a finite JSON value")
+        identifier = root + pointer
+        node = {"id": identifier, "type": kind, "name": name, "pointer": pointer}
+        nodes.append(node)
+        if type(item) not in (dict, list):
+            node["value"] = item
+            return identifier
+        if id(item) in active:
+            raise ValueError("record graph does not accept cyclic records")
+        active.add(id(item))
+        try:
+            children = item.items() if type(item) is dict else enumerate(item)
+            for position, (key, child) in enumerate(children):
+                if type(item) is dict and type(key) is not str:
+                    raise ValueError("record field names must be strings")
+                escaped = str(key).replace("~", "~0").replace("/", "~1")
+                target = visit(child, pointer + "/" + escaped, str(key))
+                edge = {"source": identifier, "target": target,
+                        "kind": "hasField" if type(item) is dict else "hasItem",
+                        "position": position}
+                if type(item) is dict:
+                    edge["key"] = key
+                edges.append(edge)
+        finally:
+            active.remove(id(item))
+        return identifier
+
+    visit(value, "", "root")
+    result = build_graph(nodes, edges, schema="kg-record-graph/1")
+    model = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return dict(result, root=root, source=source, record_sha256=hashlib.sha256(model.encode("utf-8")).hexdigest())
+
+
+def record_from_graph(graph):
+    """Recover the parsed record from a complete structural projection, not a graph slice.
+
+    Reject dangling, altered, cyclic, ambiguous or incomplete data by validating
+    the graph and comparing the canonical reprojection, including scalar types,
+    field order and source identity. Original bytes remain the author's file.
+    """
+    if not isinstance(graph, dict) or graph.get("schema") != "kg-record-graph/1":
+        raise ValueError("expected kg-record-graph/1")
+    checked = _graph_copy(graph)
+    nodes = {node["id"]: node for node in checked["nodes"]}
+    children = {}
+    for edge in checked["edges"]:
+        if edge["source"] not in nodes or edge["target"] not in nodes:
+            raise ValueError("dangling record graph edge")
+        if type(edge.get("position")) is not int or edge["position"] < 0:
+            raise ValueError("invalid record graph position")
+        children.setdefault(edge["source"], []).append(edge)
+    seen = set()
+
+    def restore(identifier):
+        if identifier not in nodes or identifier in seen:
+            raise ValueError("missing or repeated record graph node")
+        seen.add(identifier)
+        node = nodes[identifier]
+        items = sorted(children.get(identifier, ()), key=lambda edge: edge["position"])
+        if [edge["position"] for edge in items] != list(range(len(items))):
+            raise ValueError("record graph positions must be consecutive")
+        if node.get("type") == "Object":
+            if any(edge.get("kind") != "hasField" or type(edge.get("key")) is not str for edge in items):
+                raise ValueError("invalid record object edge")
+            if len({edge["key"] for edge in items}) != len(items):
+                raise ValueError("duplicate record field")
+            return {edge["key"]: restore(edge["target"]) for edge in items}
+        if node.get("type") == "Array":
+            if any(edge.get("kind") != "hasItem" for edge in items):
+                raise ValueError("invalid record array edge")
+            return [restore(edge["target"]) for edge in items]
+        if items or "value" not in node:
+            raise ValueError("invalid record scalar node")
+        return node["value"]
+
+    if not isinstance(checked.get("root"), str):
+        raise ValueError("record graph requires a root id")
+    value = restore(checked["root"])
+    rebuilt = record_graph(value, source=checked.get("source"))
+    canonical = lambda obj: json.dumps(obj, ensure_ascii=False, sort_keys=True, allow_nan=False)
+    if seen != set(nodes) or canonical(rebuilt) != canonical(checked):
+        raise ValueError("record graph is incomplete or differs from the canonical projection")
+    return value
 
 
 def concept_view(graph):

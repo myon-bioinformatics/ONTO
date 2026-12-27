@@ -66,6 +66,19 @@ Python 3.12・3.15 の各環境で wheel を作り、独立した利用側環境
 🕸️ Mermaid の関係図（`onto.py mermaid`・`graph_mermaid`）は DRAgoWing の [`dragolib/relation_mermaid.py`](https://github.com/myon-bioinformatics/DRAgoWing/blob/main/dragolib/relation_mermaid.py) を `ontolib/relation_mermaid.py` に固定版で置いて使う（vendor.lock.json）。
 Pages で Mermaid を描画するときは、ビルド時に `relation_mermaid.mermaid_renderer_js()` の戻り値を UTF-8 のモジュールとして一度書き出す。各画面はそのモジュールから `renderDiagram(id, source)` を import する。最初の描画時に固定版の Mermaid を CDN から読み込み、同じページの以後の描画でも使う。
 
+### 📜 一つのTOON定義から構造グラフを生成する
+
+定義の原本は実装・表示・検証と共通にし、グラフ用の別の定義を手で管理しない。Ironmateで読んだ同じ値を、`record_graph` に渡すとキー・配列順・型・値を保持した節点と関係になる。
+
+```python
+# record は Ironmate が原本の TOON を読み取った値。
+# source の sha256 は原本バイトの SHA-256。id には原本のリポジトリ・パス等を指定する。
+graph = knowledgegraph.record_graph(record, source=source)
+assert knowledgegraph.record_from_graph(graph) == record
+```
+
+文書ごと、原本の版ごとに節点を分離する。`hasField` と `hasItem` は構造上の関係で、領域の意味や物理量の真偽を推論しない。`record_sha256` は読み取った値の整合性検査用で、原本バイトの SHA-256 とは別。部分グラフからの全体復元は拒否し、領域ごとの計算・検証は既存の正規提供元の責務とする。索引や可視化はこの派生グラフを使い、原本は二重管理しない。
+
 ### 🧮 ノードを言葉で引く（グラフ付随のベクトル索引）
 
 モデル無しでも、言葉からノードへ辿れるようにする小さな仕組みです。標準ライブラリだけで、Pyodide でも動きます。
