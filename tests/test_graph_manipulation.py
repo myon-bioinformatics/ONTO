@@ -686,6 +686,38 @@ class TableGraph(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "fire differs"):
             kg.join_graphs([kg.table_graph({"names": {"fire": name}}, handles) for name in ("火", "炎")])
 
+    def test_joined_attributes_do_not_erase_json_types(self):
+        pairs = (
+            (True, 1, False), (False, 0, False), (1, 1.0, False),
+            (0.0, -0.0, False), ([True], [1], False), ([1], [1.0], False),
+            ("1", 1, False), (1, 2, False), (True, True, True),
+            (1, 1, True), (1.0, 1.0, True), ([1, True], [1, True], True),
+        )
+        for left, right, equal in pairs:
+            for first, second in ((left, right), (right, left)):
+                for mode in ("one-table", "keyed-join", "unkeyed-join"):
+                    with self.subTest(first=repr(first), second=repr(second), mode=mode):
+                        rows = [{"symbol": "x", "value": value} for value in (first, second)]
+                        shape = {"nodes": [{"table": "values", "id": "symbol", "type": "Quantity",
+                                            "key": mode != "unkeyed-join"}]}
+                        data = {"values": rows}
+                        before = deepcopy(data)
+                        def merge():
+                            if mode == "one-table":
+                                return kg.table_graph(data, shape)
+                            graphs = [kg.table_graph({"values": [row]}, shape) for row in rows]
+                            snapshot = repr(graphs)
+                            try:
+                                return kg.join_graphs(graphs)
+                            finally:
+                                self.assertEqual(repr(graphs), snapshot)
+                        if equal:
+                            self.assertEqual(repr(merge()["nodes"][0]["value"]), repr(first))
+                        else:
+                            with self.assertRaisesRegex(ValueError, "described twice|differs between"):
+                                merge()
+                        self.assertEqual(repr(data), repr(before))
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
