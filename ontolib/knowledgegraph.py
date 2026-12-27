@@ -340,7 +340,9 @@ def table_graph(data, shape=None, *, scope=""):
         outer, _, inner = ("", "", table) if table in data else table.rpartition(".")
         found = []
         for holder, _ in ([(data.get(outer), None)] if isinstance(data.get(outer), dict) and outer not in {row["table"] for row in places} else rows_of(outer)):
-            rows = holder.get(inner) or []
+            rows = holder.get(inner)
+            if rows is None:
+                rows = []
             if isinstance(rows, dict):
                 mapped = []
                 for key, row in rows.items():

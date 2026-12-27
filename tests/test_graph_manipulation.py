@@ -778,6 +778,37 @@ class TableGraph(unittest.TestCase):
                                 kg.table_graph(data, shape, scope="s")
                         self.assertEqual((data, shape), before)
 
+    def test_scalar_table_values_are_not_silently_treated_as_absent(self):
+        cases = (
+            (None, True), ([], True), ({}, True),
+            ([{"key": "a"}], True), ({"a": {"value": 1}}, True),
+            (False, False), (0, False), (0.0, False), (-0.0, False),
+            ("", False), (True, False), (1, False), ("x", False), ([1], False),
+        )
+        for nested in (False, True):
+            table = "groups.entries" if nested else "entries"
+            shape = {"nodes": ([{"table": "groups", "id": "id", "type": "Group"}]
+                               if nested else []) + [{"table": table, "id": "key", "type": "Entry"}]}
+            for index, (rows, valid) in enumerate((*cases, (None, True))):
+                holder = {"id": "g"} if nested else {}
+                if index < len(cases):
+                    holder["entries"] = deepcopy(rows)
+                data = {"groups": [holder]} if nested else holder
+                before = deepcopy((data, shape))
+                with self.subTest(nested=nested, case=index, rows=rows):
+                    if valid:
+                        graph = kg.table_graph(data, shape, scope="s")
+                        expected = ["s/a"] if index in (3, 4) else []
+                        self.assertEqual([n["id"] for n in graph["nodes"] if n["type"] == "Entry"], expected)
+                        self.assertEqual(graph["edges"], [
+                            {"source": identity, "relation": "partOf", "target": "s/g"}
+                            for identity in expected if nested
+                        ])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "not a table of rows"):
+                            kg.table_graph(data, shape, scope="s")
+                    self.assertEqual((data, shape), before)
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
