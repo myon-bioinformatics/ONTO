@@ -186,7 +186,9 @@ def record_graph(value, *, source):
         node = {"id": identifier, "type": kind, "name": name, "pointer": pointer}
         nodes.append(node)
         if type(item) not in (dict, list):
-            node["value"] = item
+            # TOON can write whole-valued floats such as 6.0 as the integer 6.
+            # Store the finite Number's round-trippable spelling under its explicit type.
+            node["value"] = repr(item) if type(item) is float else item
             return identifier
         if id(item) in active:
             raise ValueError("record graph does not accept cyclic records")
@@ -254,6 +256,16 @@ def record_from_graph(graph):
             return [restore(edge["target"]) for edge in items]
         if items or "value" not in node:
             raise ValueError("invalid record scalar node")
+        if node.get("type") == "Number":
+            try:
+                if not isinstance(node["value"], str):
+                    raise ValueError("record Number needs its exact spelling")
+                value = float(node["value"])
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError("invalid record Number") from exc
+            if not math.isfinite(value) or repr(value) != node["value"]:
+                raise ValueError("record Number is not canonical and finite")
+            return value
         return node["value"]
 
     if not isinstance(checked.get("root"), str):

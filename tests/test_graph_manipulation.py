@@ -49,6 +49,8 @@ class DefinitionGraph(unittest.TestCase):
         graph = kg.record_graph(value, source=self.source(raw))
         restored = kg.record_from_graph(graph)
         self.assertEqual(json.dumps(restored, ensure_ascii=False), raw)
+        restored_toon = kg.record_from_graph(toon.parse_toon(toon.dump_toon(graph)))
+        self.assertEqual(json.dumps(restored_toon, ensure_ascii=False), raw)  # signed/whole floats retain type through TOON
         self.assertEqual({n["pointer"] for n in graph["nodes"]}, {"", "/a~1b", *[f"/a~1b/{i}" for i in range(7)], "/~0", "/~0/"})
         types = {n["pointer"]: n["type"] for n in graph["nodes"]}
         self.assertEqual((types["/a~1b/0"], types["/a~1b/1"], types["/a~1b/2"]), ("Integer", "Boolean", "Number"))
