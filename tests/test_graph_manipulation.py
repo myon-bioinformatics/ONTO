@@ -583,6 +583,8 @@ class TurtleText(unittest.TestCase):
         self.assertIn("onto:dependsOn a rdf:Property ; rdfs:range onto:PR ; rdfs:domain onto:PR .", text)
         self.assertIn("ot:seen <urn:x:b%201> .", ontology.turtle({"nodes": [{"id": "a", "type": "PR", "seen": "b 1"}], "edges": []},
                                                                  prefix="ot", resources="urn:x:", references=("seen",)))
+        seen = {"nodes": graph["nodes"], "edges": [{"source": "a", "relation": "dependsOn", "target": "b/1", "seen": "c"}]}
+        self.assertEqual(ontology.typed_graph(read(ontology.turtle(seen, references=("seen",)))), seen)   # a claim's id comes back as an id
         for foreign in ("<urn:x> a <urn:onto-terms:T> .", "<urn:onto:x> a <urn:other:T> ."):
             with self.assertRaisesRegex(ValueError, "is not under"):
                 ontology.typed_graph(read(foreign))

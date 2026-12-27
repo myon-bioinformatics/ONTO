@@ -183,8 +183,8 @@ def typed_graph(graph, *, vocabulary="urn:onto-terms:", resources="urn:onto:"):
             row["type"], = (name(kind, vocabulary) for kind in kinds)
         for predicate, objects in cells.items():
             for obj in objects:
-                if isinstance(obj, Literal) and len(objects) == 1:
-                    row["name" if predicate == RDFS.label else name(predicate, vocabulary)] = value(obj)
+                if len(objects) == 1 and (claim or isinstance(obj, Literal)):   # a claim has no edges of its own: its ids are ``references``
+                    row["name" if predicate == RDFS.label else name(predicate, vocabulary)] = value(obj) if isinstance(obj, Literal) else name(obj, resources)
                 elif not claim:
                     edges.append({"source": row["id"], "relation": name(predicate, vocabulary), "target": name(obj, resources)})
                 else:
