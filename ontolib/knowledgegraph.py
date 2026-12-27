@@ -170,8 +170,12 @@ def record_graph(value, *, source):
             or not source["id"] or not isinstance(source.get("sha256"), str)
             or not re.fullmatch(r"[0-9a-f]{64}", source["sha256"])):
         raise ValueError("source needs an id and SHA-256 of the original bytes")
-    # Preserve the entire source reference, but refuse non-JSON metadata.
-    source = json.loads(json.dumps(source, ensure_ascii=False, allow_nan=False))
+    # Refuse silent JSON coercion (e.g. tuple values and non-string keys),
+    # including keys that would collapse to the same JSON field name.
+    normalized = json.loads(json.dumps(source, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    if normalized != source:
+        raise ValueError("source metadata must be JSON without coercion")
+    source = normalized
     identity = json.dumps([source["id"], source["sha256"]], ensure_ascii=False, separators=(",", ":"))
     root = "record:" + hashlib.sha256(identity.encode("utf-8")).hexdigest() + "#"
     nodes, edges, active = [], [], set()
