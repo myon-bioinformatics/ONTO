@@ -378,7 +378,9 @@ def table_graph(data, shape=None, *, scope=""):
                 raise ValueError(f"{identity} is listed twice")
             _add_up(said, node, table)
         if handle is not None:
-            known.setdefault(kind, {})[handle] = identity
+            handles = known.setdefault(kind, {})
+            if handles.setdefault(handle, identity) != identity:
+                raise ValueError(f"{kind} {handle}: ambiguous row id")
         written.append((identity, row, table, pointing))
 
     record, holders, containment, spelled = None, {}, [], {}   # spelled: a key as its first row writes it
