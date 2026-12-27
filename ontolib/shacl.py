@@ -23,6 +23,9 @@ from pathlib import Path
 # before putting ``leanrdf-shacl`` on PATH. Linux/macOS only; no Windows
 # tarball is published.
 LEANRDF_VERSION = "0.15.0"
+# Seconds before a hung leanrdf-shacl subprocess is stopped and reported as an
+# error (exit code 2 at the CLI), never as a conformance verdict.
+LEANRDF_TIMEOUT = 300
 LEANRDF_TARBALL_SHA256 = {
     "leanrdf-0.15.0-linux-x86_64.tar.gz":
         "eb295afc3982c287b4137ed7e80484afde3127d6f8a5a8dff65687c82405ed8f",
@@ -153,11 +156,17 @@ def _check_leanrdf(data_graph, shapes_graph, *, binary):
                 path = Path(tmp) / f"{label}.ttl"
                 path.write_bytes(content)
             paths[label] = path
-        completed = subprocess.run(
-            [executable, "validate", "--data", str(paths["data"]),
-             "--shapes", str(paths["shapes"]), "--json"],
-            capture_output=True, text=True, timeout=300,
-        )
+        try:
+            completed = subprocess.run(
+                [executable, "validate", "--data", str(paths["data"]),
+                 "--shapes", str(paths["shapes"]), "--json"],
+                capture_output=True, text=True, timeout=LEANRDF_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"leanrdf-shacl timed out after {LEANRDF_TIMEOUT} s "
+                f"(unverified, not a pass)"
+            ) from exc
     report = {
         "engine": "leanrdf",
         "pinned_engine_version": LEANRDF_VERSION,
