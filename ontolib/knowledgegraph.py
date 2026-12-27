@@ -320,8 +320,8 @@ def table_graph(data, shape=None, *, scope=""):
         pointing = [edge for edge in pointers if (edge.get("table") or "") == table]
         node = {"id": identity, "type": kind, **({"name": str(row[name])} if name and not blank(row.get(name)) else {})}
         for key, cell in row.items():
-            if blank(cell) or not plain(cell) or key in (name, *(edge["column"] for edge in pointing)) or key == "id" == column:
-                continue
+            if blank(cell) or not plain(cell) or key in (name, *(edge["column"] for edge in pointing)) or key == column in ("id", "name"):
+                continue   # said already: as the node's name, by an edge or in its id
             if key in ("id", "name") or key == "type" and cell != kind:
                 raise ValueError(f"{table or 'the definition'}: the column {key} needs its place in the shape")
             node[key] = cell

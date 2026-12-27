@@ -506,6 +506,8 @@ class TableGraph(unittest.TestCase):
         graph = kg.table_graph(catalog, shape)
         self.assertEqual([node["id"] for node in graph["nodes"]], ["physics", "health", "heat", "dose", "Tag:2d", "Tag:map"])
         self.assertIn({"source": "heat", "relation": "in", "target": "physics"}, graph["edges"])
+        named = kg.table_graph({"params": [{"name": "D", "label": "拡散率", "min": 0}, {"name": "t"}]}, {"nodes": [{"table": "params", "id": "name", "type": "Quantity", "name": "label"}]})
+        self.assertEqual(named["nodes"], [{"id": "D", "type": "Quantity", "name": "拡散率", "min": 0}, {"id": "t", "type": "Quantity"}])
         written = {"nodes": [{"id": "a", "type": "Food", "name": "りんご"}, {"id": "b", "type": "Class"}], "edges": []}
         self.assertEqual(kg.table_graph(written, {"nodes": [{"table": "nodes", "id": "id", "name": "name"}]})["nodes"], written["nodes"])
 
