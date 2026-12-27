@@ -370,6 +370,7 @@ graph:
 - Python からは `knowledgegraph.table_graph(data, shape, scope="原稿の名前")`。形を定義の外に置くときは `shape` で渡します。
 - 🔑 id は `scope/記号` の仮の名前です。別の定義の `V` は別のノードのままで、同じものかどうかは最後に `ontology.identity` で決めます。`join_graphs` も名前では混ぜません。
 - 🗝️ 鍵だと分かっている列にだけ `key: true` を書きます。同じ鍵の行は表が違っても1つのノードに足し合わされ、食い違えばエラーです。まとめた根拠は、ノードの `key`（`tools.id`・`names.tool` のような列の並び）に残ります。
+  別々のリポジトリの表も同じです。`join_graphs` は、鍵で1つになったノードを足し合わせます（QueRyu の絵文字の名前と、TaxOntOy の顔の表など）。鍵の無いノードが食い違えばエラーのままです。
 - 🐢 `ontology.turtle(graph)` は標準ライブラリだけで Turtle を書き、`ontology.typed_graph` が同じ `nodes`・`edges` に読み戻します。根拠や日時の付いた関係は `rdf:Statement` にして、いつでも成り立つ事実と混ぜません。
 
 ### 概念を枢軸とする関係の表示用グラフ
