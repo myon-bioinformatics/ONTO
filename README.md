@@ -333,8 +333,40 @@ python -S onto.py mask graph.json --node food:a --key name
 python -S onto.py perturb graph.json --mode dangling-edge
 python -S onto.py mermaid graph.json --focus food:a
 python -S onto.py focus graph.toon food:a --format toon   # 📜 TOON 入出力（vendor/ironmate、source checkout のみ）
+python onto.py build definition.toon --format turtle       # 🐢 Turtle を書き出す（読み戻しは .ttl を渡す。読む側だけ rdflib が要る）
 # pipから入れた場合：onto focus graph.json food:a
 ```
+
+### 🗂️ 定義の表をそのままグラフにする（二重に登録しない）
+
+実装が読む TOON の定義に `graph` を1つ足すと、同じ表がそのままグラフになります。グラフ用の `nodes`・`edges` を別に書く必要はありません。
+`graph` は「どの列が何か」を定義の種類ごとに1回だけ書くもので、行ごとの項目は増えません。
+📜 `record_graph` は同じ原本を、意味を付けずに元へ戻せる木にします。こちらは列の意味を使い、「電流は P と V から求まる」のようにたどれるグラフにします。
+
+```toon
+title: 送電
+symbols[2]{symbol,label,value,unit}:
+  P,送る電力,1000,W
+  V,電圧,100,V
+graph:
+  type: Calculation
+  name: title
+  nodes[1]{table,id,type,name}:
+    symbols,symbol,Quantity,label
+  edges[1]{table,column,relation,type}:
+    symbols,unit,unit,Unit
+```
+
+| 書く所 | 意味 |
+| --- | --- |
+| `type`・`name` | 定義そのものを1つのノードにするときの型と、名前の項目。書くと、各行はそこへ `partOf` でつながる（省ける） |
+| `nodes` の1行 | `table` の各行がノード。`id`・`name` は列の名前、`type` は型そのもの（空なら行の `type` 列） |
+| `edges` の1行 | `column` のセル（1つでも並びでも）が指す先。`type` が `nodes` にある型ならその行の id、ほかの型なら値そのものが共有のノード（`Unit:V`）になる |
+
+- 書かなかった列は、列の名前のまま属性に残ります。行き先のない id、重なった id、場所の決まっていない `name`・`type` の列はエラーです。
+- Python からは `knowledgegraph.table_graph(data, shape, scope="原稿の名前")`。形を定義の外に置くときは `shape` で渡します。
+- 🔑 id は `scope/記号` の仮の名前です。別の定義の `V` は別のノードのままで、同じものかどうかは最後に `ontology.identity` で決めます。`join_graphs` も名前では混ぜません。
+- 🐢 `ontology.turtle(graph)` は標準ライブラリだけで Turtle を書き、`ontology.typed_graph` が同じ `nodes`・`edges` に読み戻します。根拠や日時の付いた関係は `rdf:Statement` にして、いつでも成り立つ事実と混ぜません。
 
 ### 概念を枢軸とする関係の表示用グラフ
 

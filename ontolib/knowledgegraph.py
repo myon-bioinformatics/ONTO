@@ -266,6 +266,114 @@ def record_from_graph(graph):
     return value
 
 
+def table_graph(data, shape=None, *, scope=""):
+    """🗂️ Read a definition's own tables as a graph, so its facts are written once and never again for the graph.
+
+    ``shape`` (default: the definition's own ``graph`` entry) says, once per kind of definition, what its columns are::
+
+        graph:
+          type: Calculation
+          name: title
+          nodes[2]{table,id,type,name}:
+            symbols,symbol,Quantity,label
+            results,symbol,Quantity,label
+          edges[3]{table,column,relation,type}:
+            results,uses,uses,Quantity
+            symbols,unit,unit,Unit
+            results,unit,unit,Unit
+
+    ``nodes``: each row of ``table`` is a node; ``id`` and ``name`` are its columns and ``type`` is the type itself (left empty, the
+    row's own ``type`` column). ``edges``: a cell of ``column`` (one value or a list) points from its row to a ``type`` that ``nodes``
+    lists, by that row's id, or to any other type, by the value itself: that node is made once and shared. An empty ``table`` is the
+    definition's own top level. With ``type``, the definition is a node too and each row is ``partOf`` it. A table is a list of rows,
+    or a mapping whose keys are the column ``key`` (and a plain value the column ``value``). Every other plain cell stays an attribute
+    under its column's name; an empty cell is one that was not written, and nested parts are left to the definition.
+
+    🔑 A row's id is a handle: ``scope/`` and the cell, or the table and row number when the cell is empty. The same symbol in two
+    definitions stays two nodes; whether they are one is settled last, by ``ontology.identity``. ``record_graph`` is the other reading:
+    every field in its place, reversible, and without a word about what the columns mean.
+    """
+    shape = data.get("graph") if shape is None else shape
+    if (not isinstance(shape, dict) or set(shape) - {"type", "name", "nodes", "edges"} or not (shape.get("type") or shape.get("nodes"))):
+        raise ValueError("a table graph's shape takes nodes, edges, and type and name for the definition itself")
+    places, pointers = shape.get("nodes") or [], shape.get("edges") or []
+    for rows, columns, needed in ((places, "table id type name", {"table", "id"}), (pointers, "table column relation type", {"column", "relation", "type"})):
+        if any(not isinstance(row, dict) or set(row) - set(columns.split()) or any(not row.get(key) for key in needed) for row in rows):
+            raise ValueError(f"a row of a table graph's shape takes {columns} and needs {', '.join(sorted(needed))}")
+    tables = {row["table"] for row in places} | ({""} if shape.get("type") else set())
+    if stray := {row.get("table") or "" for row in pointers} - tables:
+        raise ValueError(f"edges leave from a table that is no node: {', '.join(sorted(stray)) or 'the definition itself'}")
+    blank = lambda cell: cell is None or cell == "" or cell == []
+    plain = lambda cell: not isinstance(cell, dict) and not (isinstance(cell, list) and any(isinstance(item, (dict, list)) for item in cell))
+    prefix = f"{scope}/" if scope else ""
+    nodes, edges, written, known = [], [], {}, {}
+
+    def rows_of(table):
+        rows = data.get(table) or []
+        if isinstance(rows, dict):
+            rows = [{"key": key, **(row if isinstance(row, dict) else {"value": row})} for key, row in rows.items()]
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError(f"{table} is not a table of rows")
+        return rows
+
+    def add(identity, row, table, kind, column, name, handle=None):
+        pointing = [edge for edge in pointers if (edge.get("table") or "") == table]
+        node = {"id": identity, "type": kind, **({"name": str(row[name])} if name and not blank(row.get(name)) else {})}
+        for key, cell in row.items():
+            if blank(cell) or not plain(cell) or key in (name, *(edge["column"] for edge in pointing)) or key == "id" == column:
+                continue
+            if key in ("id", "name") or key == "type" and cell != kind:
+                raise ValueError(f"{table or 'the definition'}: the column {key} needs its place in the shape")
+            node[key] = cell
+        if identity in written:
+            raise ValueError(f"{identity} is listed twice")
+        nodes.append(node)
+        if handle is not None:
+            known.setdefault(kind, {})[handle] = identity
+        written[identity] = (row, table, pointing)
+
+    record = None
+    if shape.get("type"):
+        record = scope or str(data.get("id") or shape["type"])
+        add(record, data, "", shape["type"], "id", shape.get("name"))
+    for place in places:
+        for number, row in enumerate(rows_of(place["table"]), 1):
+            kind, cell = place.get("type") or row.get("type"), row.get(place["id"])
+            if not isinstance(kind, str) or not kind:
+                raise ValueError(f"{place['table']} row {number} has no type")
+            empty = blank(cell)
+            identity = prefix + (f"{place['table']}-{number}" if empty else str(cell))
+            add(identity, row, place["table"], kind, place["id"], place.get("name"), None if empty else str(cell))
+            if record is not None:
+                edges.append({"source": identity, "relation": "partOf", "target": record})
+    local, shared = {place.get("type") for place in places} | set(known), {}
+    for identity, (row, table, pointing) in written.items():
+        for edge in pointing:
+            cell, kind = row.get(edge["column"]), edge["type"]
+            if not plain(cell):
+                raise ValueError(f"{table} {edge['column']} points with plain values")
+            for value in () if blank(cell) else cell if isinstance(cell, list) else [cell]:
+                target = known.get(kind, {}).get(str(value))
+                if target is None and kind in local:
+                    raise ValueError(f"{identity} {edge['relation']} {value}: no {kind} has that id")
+                if target is None:
+                    target = f"{kind}:{value}"
+                    shared.setdefault(target, {"id": target, "type": kind, "name": str(value)})
+                edges.append({"source": identity, "relation": edge["relation"], "target": target})
+    return build_graph([*nodes, *shared.values()], edges)
+
+
+def join_graphs(graphs):
+    """🧩 Several graphs as one: a node they share is kept once and must say the same everywhere. Nothing is matched by name."""
+    nodes, edges = {}, []
+    for graph in graphs:
+        for node in graph["nodes"]:
+            if nodes.setdefault(node["id"], node) != node:
+                raise ValueError(f"{node['id']} differs between the graphs")
+        edges.extend(graph["edges"])
+    return build_graph(list(nodes.values()), edges)
+
+
 def concept_view(graph):
     """Project recorded edge statements around explicit shared concept nodes.
 
@@ -522,4 +630,4 @@ def perturb_graph(graph, *, mode="remove-edge", edge_index=0):
     return data
 
 
-__all__ += ["build_graph", "concept_view", "concept_memberships", "slice_graph", "mask_graph", "rotate_graph", "perturb_graph"]
+__all__ += ["build_graph", "table_graph", "join_graphs", "concept_view", "concept_memberships", "slice_graph", "mask_graph", "rotate_graph", "perturb_graph"]
