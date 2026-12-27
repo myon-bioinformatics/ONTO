@@ -4,7 +4,7 @@
 
 [![概念図。TopOntoLogy・OnTautoLogy・TaxOntOy と ONTO の関係、共通 Python API、RDF・データベース連携](docs/assets/repository-concept.jpg)](docs/assets/repository-concept.jpg)
 
-[アイコン（256×256）](https://myon-bioinformatics.github.io/ONTO/icon.png) · [<img src="https://myon-bioinformatics.github.io/ONTO/favicon.png" width="16" height="16" alt=""> ファビコン（32×32）](https://myon-bioinformatics.github.io/ONTO/favicon.png)
+[アイコン（256×256 px）](https://myon-bioinformatics.github.io/ONTO/icon.png) · [<img src="https://myon-bioinformatics.github.io/ONTO/favicon.png" width="16" height="16" alt=""> ファビコン（32×32 px）](https://myon-bioinformatics.github.io/ONTO/favicon.png)
 
 ## 役割
 
