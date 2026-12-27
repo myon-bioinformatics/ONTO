@@ -131,6 +131,8 @@ ranked = centrality_ranking(scores["scores"], limit=2)
 minimal = transitive_reduction(graph, "narrower")
 ```
 
+`dijkstra_trace(graph, start, weights=...)` は同じ探索の投影済み辺・始点・実際の処理順と最終結果を返します。`settle`（確定）、`stale`（古いキュー項目）、`relax`（緩和の試行）を区別し、`improved` が真の場合だけ距離と先行ノードを更新します。同値経路では既存の先行ノードを保持し、未到達値は `None` です。通常の `dijkstra` はイベントを生成しません。再生・描画・保存は利用側の責務です。
+
 `longest_selected_shortest_path(graph, nodes, direction="both")` は選んだノードの順序に沿う組の単位辺コスト最短経路を比較し、最長の経路を一つ返します。同じ長さなら先に現れた組と既存 Dijkstra の経路を維持し、到達できる組がなければ `None` です。投影は一回、探索は出発ノードごとに一回とし、グラフを変更せず結果の永続キャッシュも持ちません。
 
 公開関数一覧は実装の `__all__` を正本とします。

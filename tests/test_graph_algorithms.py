@@ -187,6 +187,98 @@ class GraphAlgorithmsTest(unittest.TestCase):
             ga.bellman_ford(g, "a", weights=weights)
         self.assertEqual(before, (list(g.nodes), list(g.edges)))
 
+    def test_dijkstra_trace_projected_edges_and_actual_queue_order(self):
+        import json
+        from unittest.mock import patch
+
+        edges = [("S", "heavy", "A"), ("S", "light", "A"),
+                 ("S", "link", "B"), ("B", "link", "A"),
+                 ("B", "link", "G"), ("A", "link", "G")]
+        g = graph("SABGZ", edges)
+        weights = dict(zip(edges, [9, 4, 1, 1, 3, 2]))
+        before = (list(g.nodes), list(g.edges))
+        with patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection:
+            trace = ga.dijkstra_trace(g, "S", weights=weights)
+            self.assertEqual(projection.call_count, 1)
+        self.assertEqual(trace["nodes"], list("SABGZ"))
+        self.assertEqual(trace["edges"], [
+            {"source": a, "target": b, "weight": w}
+            for a, b, w in [("S", "A", 4), ("S", "B", 1), ("A", "G", 2),
+                            ("B", "A", 1), ("B", "G", 3)]])
+        self.assertEqual([(e["kind"], e["node"], e["cost"])
+                          for e in trace["events"] if e["kind"] != "relax"],
+                         [("settle", "S", 0), ("settle", "B", 1),
+                          ("settle", "A", 2), ("stale", "A", 4),
+                          ("settle", "G", 4)])
+        relaxations = [e for e in trace["events"] if e["kind"] == "relax"]
+        self.assertEqual([(e["source"], e["target"], e["weight"], e["candidate"],
+                           e["previous"], e["improved"]) for e in relaxations],
+                         [("S", "A", 4, 4, None, True), ("S", "B", 1, 1, None, True),
+                          ("B", "A", 1, 2, 4, True), ("B", "G", 3, 4, None, True),
+                          ("A", "G", 2, 4, 4, False)])
+        self.assertEqual(trace["result"], {
+            "distance": dict(zip("SABGZ", [0, 2, 1, 4, None])),
+            "predecessor": dict(zip("SABGZ", [None, "B", "S", "B", None]))})
+        self.assertEqual(trace["result"], ga.dijkstra(g, "S", weights=weights))
+        self.assertEqual(ga.shortest_path(g, "S", "G", weights=weights), ["S", "B", "G"])
+        self.assertEqual(json.loads(json.dumps(trace, allow_nan=False)), trace)
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
+    def test_dijkstra_trace_replay_and_validation(self):
+        import random
+        rng = random.Random(902)
+        for _ in range(10):
+            nodes = list("abcdef")
+            edges = [(a, p, b) for a in nodes for b in nodes for p in ("r", "s")
+                     if rng.random() < .12]
+            rng.shuffle(edges)
+            g = graph(nodes, edges)
+            weights = {edge: rng.randrange(5) for edge in edges}
+            for direction in ("out", "in", "both"):
+                for predicates in (None, ("r",), ("s",)):
+                    opts = dict(direction=direction, predicates=predicates, weights=weights)
+                    with self.subTest(**opts):
+                        trace = ga.dijkstra_trace(g, "a", **opts)
+                        dist, parent = dict.fromkeys(nodes), dict.fromkeys(nodes)
+                        dist["a"] = 0.0
+                        settled = set()
+                        projected = {(e["source"], e["target"]): e["weight"]
+                                     for e in trace["edges"]}
+                        for event in trace["events"]:
+                            if event["kind"] == "relax":
+                                a, b = event["source"], event["target"]
+                                self.assertIn(a, settled)
+                                self.assertEqual(projected[a, b], event["weight"])
+                                self.assertEqual(event["candidate"], dist[a] + event["weight"])
+                                self.assertEqual(event["previous"], dist[b])
+                                improve = dist[b] is None or event["candidate"] < dist[b]
+                                self.assertEqual(event["improved"], improve)
+                                if improve:
+                                    dist[b], parent[b] = event["candidate"], a
+                            elif event["kind"] == "settle":
+                                self.assertNotIn(event["node"], settled)
+                                self.assertEqual(event["cost"], dist[event["node"]])
+                                settled.add(event["node"])
+                            else:
+                                self.assertEqual(event["kind"], "stale")
+                                self.assertGreater(event["cost"], dist[event["node"]])
+                        self.assertEqual({"distance": dist, "predecessor": parent},
+                                         ga.dijkstra(g, "a", **opts))
+                        self.assertEqual(trace["result"], ga.dijkstra(g, "a", **opts))
+                        self.assertEqual(settled, {n for n, d in dist.items() if d is not None})
+        edge = ("b", "r", "c")
+        g = graph("abc", [edge])
+        for start, opts in [("missing", {}), ("a", {"direction": "invalid"}),
+                            ("a", {"weights": {}}), ("a", {"weights": {edge: -1}}),
+                            ("a", {"weights": {edge: float("inf")}}),
+                            ("a", {"weights": {edge: True}})]:
+            errors = []
+            for fn in (ga.dijkstra, ga.dijkstra_trace):
+                with self.assertRaises(ValueError) as cm:
+                    fn(g, start, **opts)
+                errors.append(str(cm.exception))
+            self.assertEqual(*errors)
+
     def test_closure_reduction_components(self):
         edges = [("a", "r", "b"), ("b", "r", "c"), ("a", "r", "c"),
                  ("c", "other", "a")]
