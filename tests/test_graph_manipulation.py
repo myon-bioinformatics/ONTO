@@ -865,6 +865,35 @@ class TableGraph(unittest.TestCase):
                     self.assertEqual(len(graph["nodes"]), 2 if mode == "same" else 3)
                 self.assertEqual((data, shape), before)
 
+    def test_containment_does_not_choose_between_multiple_parent_identities(self):
+        from itertools import permutations, product
+
+        for handle, mode, order in product(("a", "日本語", "⚙"),
+                                            ("ambiguous", "same", "no-child"), permutations(range(3))):
+            with self.subTest(handle=handle, mode=mode, order=order):
+                places = [
+                    {"table": "groups", "id": "id", "type": "Group", "key": True},
+                    {"table": "groups", "id": "id",
+                     "type": "Group" if mode == "same" else "Category", "key": True},
+                    {"table": "groups.entries", "id": "id", "type": "Entry"},
+                ]
+                data = {"groups": [{"id": handle,
+                                    "entries": [] if mode == "no-child" else [{"id": "child"}]}]}
+                shape = {"type": "Document", "nodes": [places[i] for i in order]}
+                before = deepcopy((data, shape))
+                if mode == "ambiguous":
+                    with self.assertRaisesRegex(ValueError, "ambiguous containing row"):
+                        kg.table_graph(data, shape, scope="s")
+                else:
+                    graph = kg.table_graph(data, shape, scope="s")
+                    expected = ([{"source": "s/child", "relation": "partOf", "target": "Group:" + handle}]
+                                if mode == "same" else [])
+                    self.assertEqual([e for e in graph["edges"] if e["source"] == "s/child"], expected)
+                    self.assertEqual({n["id"] for n in graph["nodes"]},
+                                     {"s", "Group:" + handle,
+                                      "s/child" if mode == "same" else "Category:" + handle})
+                self.assertEqual((data, shape), before)
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
