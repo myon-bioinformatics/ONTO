@@ -177,6 +177,52 @@ for operation, args, message in (
                                     cwd=temporary, text=True, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_ironmate_provider_does_not_leak_between_checkouts(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            relative = Path("vendor/ironmate/ironlib/json_structure.py")
+            provider = (ROOT / relative).read_bytes()
+            source = (ROOT / "onto.py").read_bytes()
+            for name in ("first", "移設 second", "standalone", "broken"):
+                checkout = root / name
+                checkout.mkdir()
+                (checkout / "onto.py").write_bytes(source)
+                if name != "standalone":
+                    path = checkout / relative
+                    path.parent.mkdir(parents=True)
+                    path.write_bytes(provider if name != "broken" else b'raise RuntimeError("broken provider")\n')
+            script = """
+import runpy
+import sys
+from pathlib import Path
+
+def loader(name):
+    return runpy.run_path(str(Path(name) / "onto.py"))["_ironmate"]
+
+first, second, standalone, broken = map(loader, ("first", "移設 second", "standalone", "broken"))
+relative = Path("vendor/ironmate/ironlib/json_structure.py")
+a = first()
+assert a is first()
+assert a.parse_json('{"x": 1}') == {"x": 1}
+assert standalone() is None
+b = second()
+assert Path(b.__file__).resolve() == (Path("移設 second") / relative).resolve()
+assert b is second()
+assert b.parse_json('{"x": 1}') == {"x": 1}
+try:
+    broken()
+except RuntimeError as exc:
+    assert str(exc) == "broken provider"
+else:
+    raise AssertionError("borrowed the previous provider")
+assert sys.modules["onto_ironmate_json_structure"] is b
+assert Path(first().__file__).resolve() == (Path("first") / relative).resolve()
+assert standalone() is None
+"""
+            result = subprocess.run([sys.executable, "-I", "-S", "-c", script],
+                                    cwd=temporary, text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
