@@ -75,6 +75,30 @@ class DefinitionGraph(unittest.TestCase):
             with self.subTest(), self.assertRaises(ValueError):
                 kg.record_graph(invalid, source=self.source("invalid"))
 
+    def test_record_source_metadata_rejects_lossy_json_coercion(self):
+        value = {"title": "計算"}
+        source = self.source(json.dumps(value, ensure_ascii=False))
+        for metadata in ({}, {"labels": ["日本語", None, True, 1, 1.0, -0.0]},
+                         {"fields": {"1": "value", "array": [{}, []]}}):
+            with self.subTest(valid=metadata):
+                original = {**source, **metadata}
+                graph = kg.record_graph(value, source=original)
+                self.assertEqual(json.dumps(graph["source"], ensure_ascii=False),
+                                 json.dumps(original, ensure_ascii=False))
+                self.assertEqual(kg.record_from_graph(graph), value)
+        graph = kg.record_graph(value, source=source)
+        for metadata in ({"labels": ("a", "b")}, {"fields": {1: "value"}},
+                         {"fields": {1: "lost", "1": "keep"}},
+                         {"fields": {True: "value"}}, {"fields": {None: "value"}},
+                         {"label": "\ud800"}, {"fields": {"\udfff": "value"}},
+                         {"n": float("nan")}):
+            with self.subTest(invalid=metadata):
+                invalid = {**source, **metadata}
+                with self.assertRaises(ValueError):
+                    kg.record_graph(value, source=invalid)
+                with self.assertRaises(ValueError):
+                    kg.record_from_graph({**graph, "source": invalid})
+
     def test_record_graph_rejects_each_tampered_source_and_structure(self):
         value = {"title": "計算", "items": [1, {"unit": "W"}], "note": None, "ratio": 1.5}
         source = self.source(json.dumps(value, ensure_ascii=False))
