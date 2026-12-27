@@ -13,6 +13,11 @@ from ontolib import ontology
 
 from _cli import cli_args
 
+try:
+    import rdflib as ontology_rdf
+except ModuleNotFoundError:
+    ontology_rdf = None
+
 ROOT = Path(__file__).resolve().parents[1]
 # 📜 Ironmate's JSON/TOON reader-writer as vendored beside onto.py (vendor.lock.json)
 toon = cli_args.load_vendored("onto_ironmate_json_structure", ROOT / "vendor/ironmate/ironlib/json_structure.py")
@@ -428,6 +433,161 @@ class Keys(unittest.TestCase):
     def test_identity_refuses_empty_and_preserves_typed_candidates(self):
         self.assertIsNone(ontology.identity([], [("id",)])["key"])
         self.assertEqual(ontology.identity([{"id": 1}, {"id": "1"}], [("id",)])["key"], ["id"])
+
+
+SHEET = """
+graph:
+  type: Calculation
+  name: title
+  nodes[2]{table,id,type,name}:
+    symbols,symbol,Quantity,label
+    results,symbol,Quantity,label
+  edges[3]{table,column,relation,type}:
+    results,uses,uses,Quantity
+    symbols,unit,unit,Unit
+    results,unit,unit,Unit
+title: 送電
+condition: 抵抗だけの送電線とみなす。
+note: null
+symbols[2]{symbol,label,value,unit}:
+  P,送る電力,1000,W
+  V,電圧,100,V
+results[2]:
+  - symbol: I
+    label: 電流
+    expression: P / V
+    unit: A
+    uses[2]: P,V
+  - label: ""
+    expression: I^2
+    uses[1]: I
+"""
+
+
+class TableGraph(unittest.TestCase):
+    """🗂️ One definition, read as it is by whoever uses it and as a graph by its own ``graph`` entry."""
+
+    def setUp(self):
+        self.sheet = toon.parse_toon(SHEET.lstrip())
+
+    def test_rows_are_nodes_and_their_cells_point(self):
+        before = deepcopy(self.sheet)
+        graph = kg.table_graph(self.sheet, scope="note")
+        self.assertEqual(self.sheet, before)
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        self.assertEqual(list(nodes), ["note", "note/P", "note/V", "note/I", "note/results-2", "Unit:W", "Unit:V", "Unit:A"])
+        self.assertEqual(nodes["note"], {"id": "note", "type": "Calculation", "name": "送電", "condition": "抵抗だけの送電線とみなす。"})
+        self.assertEqual(nodes["note/P"], {"id": "note/P", "type": "Quantity", "name": "送る電力", "symbol": "P", "value": 1000})
+        self.assertEqual(nodes["note/results-2"], {"id": "note/results-2", "type": "Quantity", "expression": "I^2"})
+        said = {(edge["source"], edge["relation"], edge["target"]) for edge in graph["edges"]}
+        self.assertEqual({row for row in said if row[1] == "uses"},
+                         {("note/I", "uses", "note/P"), ("note/I", "uses", "note/V"), ("note/results-2", "uses", "note/I")})
+        self.assertEqual(len([row for row in said if row[1] == "partOf"]), 4)
+        self.assertEqual([n["id"] for n in kg.slice_graph(graph, "note/V", depth=2, direction="in", relations=["uses"])["nodes"]],
+                         ["note/V", "note/I", "note/results-2"])
+
+    def test_the_same_symbol_twice_is_two_nodes_until_a_key_is_chosen(self):
+        other = {**self.sheet, "symbols": [{"symbol": "V", "label": "体積", "value": 2, "unit": "L"}], "results": []}
+        joined = kg.join_graphs([kg.table_graph(self.sheet, scope="a"), kg.table_graph(other, scope="b")])
+        rows = [node for node in joined["nodes"] if node.get("symbol") == "V"]
+        self.assertEqual([(node["id"], node["name"]) for node in rows], [("a/V", "電圧"), ("b/V", "体積")])
+        named = [node for node in joined["nodes"] if node["type"] == "Quantity" and "symbol" in node]
+        self.assertEqual(ontology.identity(named, [("symbol",), ("symbol", "name")])["key"], ["symbol", "name"])
+        same = kg.table_graph(self.sheet, scope="a")
+        self.assertEqual(len(kg.join_graphs([same, kg.table_graph({**self.sheet, "symbols": []} | {"results": []}, scope="c")])["nodes"]),
+                         len(same["nodes"]) + 1)
+        with self.assertRaisesRegex(ValueError, "differs"):
+            kg.join_graphs([same, {"nodes": [{"id": "Unit:V", "type": "Unit", "name": "volt"}], "edges": []}])
+
+    def test_other_tables_need_only_their_own_shape(self):
+        catalog = {"categories": {"physics": "物理", "health": "生命"},
+                   "library": [{"case": "heat", "category": "physics", "tags": ["2d", "map"], "note": "板"}, {"case": "dose", "category": "health"}]}
+        shape = {"nodes": [{"table": "categories", "id": "key", "type": "Category", "name": "value"}, {"table": "library", "id": "case", "type": "Topic"}],
+                 "edges": [{"table": "library", "column": "category", "relation": "in", "type": "Category"},
+                           {"table": "library", "column": "tags", "relation": "tagged", "type": "Tag"}]}
+        graph = kg.table_graph(catalog, shape)
+        self.assertEqual([node["id"] for node in graph["nodes"]], ["physics", "health", "heat", "dose", "Tag:2d", "Tag:map"])
+        self.assertIn({"source": "heat", "relation": "in", "target": "physics"}, graph["edges"])
+        named = kg.table_graph({"params": [{"name": "D", "label": "拡散率", "min": 0}, {"name": "t"}]}, {"nodes": [{"table": "params", "id": "name", "type": "Quantity", "name": "label"}]})
+        self.assertEqual(named["nodes"], [{"id": "D", "type": "Quantity", "name": "拡散率", "min": 0}, {"id": "t", "type": "Quantity"}])
+        written = {"nodes": [{"id": "a", "type": "Food", "name": "りんご"}, {"id": "b", "type": "Class"}], "edges": []}
+        self.assertEqual(kg.table_graph(written, {"nodes": [{"table": "nodes", "id": "id", "name": "name"}]})["nodes"], written["nodes"])
+
+    def test_a_shape_that_does_not_fit_is_refused(self):
+        def change(part, row, **cells):
+            sheet = deepcopy(self.sheet)
+            sheet["graph"][part][row].update(cells)
+            return sheet
+        for sheet, reason in (
+                ({"symbols": []}, "takes nodes"), (change("nodes", 0, column="x"), "takes table id"), (change("edges", 0, type=""), "needs"),
+                (change("edges", 0, table="other"), "no node: other"), (change("nodes", 0, type=""), "no type"),
+                ({**self.sheet, "symbols": [*self.sheet["symbols"], self.sheet["symbols"][0]]}, "listed twice"),
+                ({**self.sheet, "symbols": self.sheet["symbols"][:1]}, "no Quantity has that id"),
+                ({**self.sheet, "symbols": [{"symbol": "P", "name": "x"}], "results": []}, "column name needs its place"),
+                ({**self.sheet, "symbols": ["P"]}, "not a table"),
+                ({**self.sheet, "results": [{"symbol": "I", "uses": [{"P": 1}]}]}, "plain values")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                kg.table_graph(sheet)
+
+    def test_random_tables_come_back_from_their_graph(self):
+        """🎲 What the graph says, put back into rows, is what the tables said: nothing is lost and nothing is added."""
+        rng, letters = random.Random(20261227), "aZ9 _é電圧/%<>\"\\|{}#:²🌊"
+        for _ in range(300):
+            word = lambda: "".join(rng.choice(letters) for _ in range(rng.randint(1, 5))).strip() or "x"
+            names = list(dict.fromkeys(word() for _ in range(rng.randint(1, 6))))
+            symbols = [{"symbol": name, **({"label": word()} if rng.random() < 0.7 else {}), **({"unit": word()} if rng.random() < 0.7 else {}),
+                        "value": rng.choice([rng.randint(-9, 9), rng.uniform(-1, 1) * 10 ** rng.randint(-30, 30), word(), rng.random() < 0.5])} for name in names]
+            results = [{"expression": word(), "uses": rng.sample(names, rng.randint(1, len(names)))} for _ in range(rng.randint(0, 4))]
+            sheet, scope = {**self.sheet, "symbols": symbols, "results": results}, word()
+            if any(f"{scope}/{name}" == f"{scope}/results-{n}" for name in names for n in range(1, 5)):
+                continue
+            graph = kg.table_graph(sheet, scope=scope)
+            to = lambda node, relation: [edge["target"] for edge in graph["edges"] if edge["source"] == node["id"] and edge["relation"] == relation]
+            back = {True: [], False: []}
+            for node in graph["nodes"]:
+                if node["type"] == "Quantity":
+                    row = {key: cell for key, cell in node.items() if key not in ("id", "type", "name")}
+                    row |= {"label": node["name"]} if "name" in node else {}
+                    row |= {"unit": unit.removeprefix("Unit:") for unit in to(node, "unit")}
+                    row |= {"uses": [used.removeprefix(scope + "/") for used in to(node, "uses")]} if to(node, "uses") else {}
+                    back["symbol" in node].append(row)
+            self.assertEqual((back[True], back[False]), (symbols, results))
+            if ontology_rdf:
+                text = ontology.turtle(graph)
+                read = ontology.typed_graph(ontology_rdf.Graph().parse(data=text, format="turtle"))
+                order = lambda edge: json.dumps(edge, sort_keys=True, ensure_ascii=False)
+                self.assertEqual(read, {"nodes": sorted(graph["nodes"], key=lambda n: n["id"]), "edges": sorted(graph["edges"], key=order)})
+
+    def test_cli_reads_a_definition_as_its_graph(self):
+        run = lambda *args, text="": subprocess.run([sys.executable, str(ROOT / "onto.py"), *args], input=text, capture_output=True, encoding="utf-8")
+        built = run("build", "-", text=SHEET.lstrip())
+        self.assertEqual(json.loads(built.stdout), kg.table_graph(self.sheet))
+        self.assertEqual(json.loads(run("focus", "-", "V", "--relation", "uses", text=SHEET.lstrip()).stdout)["nodes"][-1]["id"], "I")
+        turtle = run("build", "-", "--format", "turtle", text=SHEET.lstrip()).stdout
+        self.assertIn('<urn:onto:V> a onto:Quantity ;\n    rdfs:label "電圧" ;\n    onto:symbol "V" ;\n    onto:value 100 ;', turtle)
+        self.assertEqual(run("order", "-", "--format", "turtle", text=SHEET.lstrip()).returncode, 2)
+
+
+@unittest.skipUnless(ontology_rdf, "optional exchange dependency rdflib is not installed")
+class TurtleText(unittest.TestCase):
+    def test_evidence_and_vocabulary_survive_and_foreign_statements_are_refused(self):
+        graph = {"nodes": [{"id": "a", "type": "PR", "files": ["x", "y"], "gone": None, "日本語": True}, {"id": "b/1", "type": "PR"}, {"id": "c"}],
+                 "edges": [{"source": "a", "relation": "dependsOn", "target": "b/1", "at": "2026-12-27"}, {"source": "a", "relation": "近い", "target": "c"}]}
+        relations = {"dependsOn": (("PR",), "PR")}
+        read = lambda text: ontology_rdf.Graph().parse(data=text, format="turtle")
+        text = ontology.turtle(graph, relations=relations)
+        del graph["nodes"][0]["gone"]
+        self.assertEqual(ontology.typed_graph(read(text)), {"nodes": graph["nodes"], "edges": graph["edges"]})
+        self.assertIn("a rdf:Statement", text)
+        self.assertNotIn("onto:dependsOn <", text)
+        self.assertIn("onto:dependsOn a rdf:Property ; rdfs:range onto:PR ; rdfs:domain onto:PR .", text)
+        self.assertIn("ot:seen <urn:x:b%201> .", ontology.turtle({"nodes": [{"id": "a", "type": "PR", "seen": "b 1"}], "edges": []},
+                                                                 prefix="ot", resources="urn:x:", references=("seen",)))
+        for foreign in ("<urn:x> a <urn:onto-terms:T> .", "<urn:onto:x> a <urn:other:T> ."):
+            with self.assertRaisesRegex(ValueError, "is not under"):
+                ontology.typed_graph(read(foreign))
+        with self.assertRaisesRegex(ValueError, "names no relation"):
+            ontology.turtle({"nodes": [{"id": "a"}], "edges": [{"source": "a", "target": "a"}]})
 
 
 if __name__ == "__main__":
