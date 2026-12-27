@@ -342,7 +342,12 @@ def table_graph(data, shape=None, *, scope=""):
         for holder, _ in ([(data.get(outer), None)] if isinstance(data.get(outer), dict) and outer not in {row["table"] for row in places} else rows_of(outer)):
             rows = holder.get(inner) or []
             if isinstance(rows, dict):
-                rows = [{"key": key, **(row if isinstance(row, dict) else {"value": row})} for key, row in rows.items()]
+                mapped = []
+                for key, row in rows.items():
+                    if isinstance(row, dict) and "key" in row and _canonical_json(row["key"]) != _canonical_json(key):
+                        raise ValueError(f"{table}: row key contradicts its mapping key")
+                    mapped.append({"key": key, **(row if isinstance(row, dict) else {"value": row})})
+                rows = mapped
             if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
                 raise ValueError(f"{table} is not a table of rows")
             found += [(row, holder) for row in rows]
