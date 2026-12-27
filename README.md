@@ -362,10 +362,14 @@ graph:
 | `type`・`name` | 定義そのものを1つのノードにするときの型と、名前の項目。書くと、各行はそこへ `partOf` でつながる（省ける） |
 | `nodes` の1行 | `table` の各行がノード。`id`・`name` は列の名前、`type` は型そのもの（空なら行の `type` 列） |
 | `edges` の1行 | `column` のセル（1つでも並びでも）が指す先。`type` が `nodes` にある型ならその行の id、ほかの型なら値そのものが共有のノード（`Unit:V`）になる |
+| `edges` の `split` | 1つのセルに並べて書いた値の区切り（`" "` や `"|"`。要る表だけ） |
+| `nodes` の `key` | `true` なら、その列は手がかりでなく本当の鍵。ノードは `型:値` になり、ほかの定義が値で指したノードと同じものになる |
+| `nodes` の `relation` | 行の中の表（`faces.feelings` のように道筋で書く）を、持ち主の行へつなぐ関係（省くと `partOf`） |
 
 - 書かなかった列は、列の名前のまま属性に残ります。行き先のない id、重なった id、場所の決まっていない `name`・`type` の列はエラーです。
 - Python からは `knowledgegraph.table_graph(data, shape, scope="原稿の名前")`。形を定義の外に置くときは `shape` で渡します。
 - 🔑 id は `scope/記号` の仮の名前です。別の定義の `V` は別のノードのままで、同じものかどうかは最後に `ontology.identity` で決めます。`join_graphs` も名前では混ぜません。
+- 🗝️ 鍵だと分かっている列にだけ `key: true` を書きます。同じ鍵の行は表が違っても1つのノードに足し合わされ、食い違えばエラーです。まとめた根拠は、ノードの `key`（`tools.id`・`names.tool` のような列の並び）に残ります。
 - 🐢 `ontology.turtle(graph)` は標準ライブラリだけで Turtle を書き、`ontology.typed_graph` が同じ `nodes`・`edges` に読み戻します。根拠や日時の付いた関係は `rdf:Statement` にして、いつでも成り立つ事実と混ぜません。
 
 ### 概念を枢軸とする関係の表示用グラフ
