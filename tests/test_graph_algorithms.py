@@ -847,3 +847,61 @@ class CriticalPathAndIndependentSetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SearchTraceTests(unittest.TestCase):
+    EDGES = [("S", "heavy", "A"), ("S", "light", "A"), ("S", "link", "B"),
+             ("B", "link", "A"), ("B", "link", "G"), ("A", "link", "G")]
+
+    def test_breadth_first_matches_layers_and_trace_replays_it(self):
+        g = graph("SABGZ", self.EDGES)
+        self.assertEqual(ga.breadth_first(g, "S"), ["A", "B", "G"])
+        trace = ga.breadth_first_trace(g, "S")
+        self.assertEqual(trace["result"]["order"], ["S", *ga.breadth_first(g, "S")])
+        self.assertEqual(trace["edges"], [{"source": a, "target": b}
+                                          for a, b in [("S", "A"), ("S", "B"), ("A", "G"),
+                                                       ("B", "A"), ("B", "G")]])
+        self.assertEqual([(e["kind"], e["node"], e["parent"]) for e in trace["events"]],
+                         [("visit", "S", None), ("discover", "A", "S"), ("discover", "B", "S"),
+                          ("visit", "A", "S"), ("discover", "G", "A"),
+                          ("visit", "B", "S"), ("seen", "A", "B"), ("seen", "G", "B"),
+                          ("visit", "G", "A")])
+        self.assertNotIn("Z", trace["result"]["order"])
+
+    def test_depth_first_trace_keeps_depth_first_order_and_skipped_entries(self):
+        g = graph("SABGZ", self.EDGES)
+        trace = ga.depth_first_trace(g, "S")
+        self.assertEqual(trace["result"]["order"], ["S", *ga.depth_first(g, "S")])
+        visits = [e["node"] for e in trace["events"] if e["kind"] == "visit"]
+        self.assertEqual(visits, trace["result"]["order"])
+        for e in trace["events"]:
+            self.assertIn(e["kind"], ("visit", "seen"))
+
+    def test_search_traces_replay_canonical_orders_under_filters(self):
+        import json
+        import random
+        rng = random.Random(902)
+        for _ in range(10):
+            nodes = list("abcdef")
+            edges = [(a, p, b) for a in nodes for b in nodes for p in ("r", "s")
+                     if rng.random() < .15]
+            rng.shuffle(edges)
+            g = graph(nodes, edges)
+            before = (list(g.nodes), list(g.edges))
+            for direction in ("out", "in", "both"):
+                for predicates in (None, ("r",), ("s",)):
+                    opts = dict(direction=direction, predicates=predicates)
+                    for trace_name, plain in (("breadth_first_trace", ga.breadth_first),
+                                              ("depth_first_trace", ga.depth_first)):
+                        with self.subTest(trace=trace_name, **opts):
+                            trace = getattr(ga, trace_name)(g, "a", **opts)
+                            self.assertEqual(trace["result"]["order"], ["a", *plain(g, "a", **opts)])
+                            visited = [e["node"] for e in trace["events"] if e["kind"] == "visit"]
+                            self.assertEqual(visited, trace["result"]["order"])
+                            self.assertEqual(json.loads(json.dumps(trace)), trace)
+            self.assertEqual(before, (list(g.nodes), list(g.edges)))
+        for name in ("breadth_first", "breadth_first_trace", "depth_first_trace"):
+            with self.assertRaises(ValueError):
+                getattr(ga, name)(g, "missing")
+            with self.assertRaises(ValueError):
+                getattr(ga, name)(g, "a", predicates="r")
