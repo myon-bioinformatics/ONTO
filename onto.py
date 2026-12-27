@@ -232,15 +232,23 @@ def _otl(args):
 def _ironmate():
     """📜 Ironmate's JSON/TOON reader and writer (vendor/ironmate, pinned in vendor.lock.json); None without it."""
     path = Path(__file__).resolve().parent / "vendor/ironmate/ironlib/json_structure.py"
-    module = sys.modules.get("onto_ironmate_json_structure")
-    if module is None and path.is_file():
-        spec = importlib.util.spec_from_file_location("onto_ironmate_json_structure", path)
-        module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
-        try:
-            spec.loader.exec_module(module)
-        except BaseException:
-            del sys.modules[spec.name]
-            raise
+    if not path.is_file():
+        return None
+    name = "onto_ironmate_json_structure"
+    previous = sys.modules.get(name)
+    if previous is not None and Path(previous.__file__).resolve() == path.resolve():
+        return previous
+    # A different checkout must never borrow this process's previous provider.
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = sys.modules[name] = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if previous is None:
+            del sys.modules[name]
+        else:
+            sys.modules[name] = previous
+        raise
     return module
 
 
