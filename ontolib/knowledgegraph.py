@@ -369,7 +369,7 @@ def table_graph(data, shape=None, *, scope=""):
             known.setdefault(kind, {})[handle] = identity
         written.append((identity, row, table, pointing))
 
-    record, holders = None, {}
+    record, holders, containment = None, {}, []
     if shape.get("type"):
         record = scope or str(data.get("id") or shape["type"])
         add(record, data, "", shape["type"], "id", shape.get("name"))
@@ -384,10 +384,13 @@ def table_graph(data, shape=None, *, scope=""):
             identity = f"{kind}:{cell}" if key else prefix + (f"{place['table']}-{number}" if empty else str(cell))
             add(identity, row, place["table"], kind, place["id"], place.get("name"), None if empty else str(cell), key)
             holders[id(row)] = identity
-            if record is not None and id(holder) not in holders:
-                link(identity, "partOf", record)
-            elif id(holder) in holders:
-                link(identity, place.get("relation") or "partOf", holders[id(holder)])
+            containment.append((identity, id(holder), place.get("relation") or "partOf"))
+    # Resolve containment only after every declared row has an identity.
+    for identity, holder_id, relation in containment:
+        if holder_id in holders:
+            link(identity, relation, holders[holder_id])
+        elif record is not None:
+            link(identity, "partOf", record)
     for node in nodes.values():
         if "key" in node:
             node.setdefault("name", node["id"].partition(":")[2])
