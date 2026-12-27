@@ -809,6 +809,36 @@ class TableGraph(unittest.TestCase):
                             kg.table_graph(data, shape, scope="s")
                     self.assertEqual((data, shape), before)
 
+    def test_shape_row_containers_are_not_silently_discarded(self):
+        data = {"entries": [{"id": "a"}], "uses": "x"}
+        for part, row, target, relation in (
+                ("nodes", {"table": "entries", "id": "id", "type": "Entry"}, "s/a", "partOf"),
+                ("edges", {"column": "uses", "relation": "uses", "type": "External"}, "External:x", "uses")):
+            cases = (
+                (None, True), ([], True), ((), True), ([row], True), ((row,), True),
+                (False, False), (0, False), (0.0, False), (-0.0, False), ("", False),
+                ({}, False), (True, False), (1, False), ("x", False),
+                ({"table": "entries"}, False), ([None], False), ([1], False),
+            )
+            for index, (value, valid) in enumerate((*cases, (None, True))):
+                shape = {"type": "Document"}
+                if index < len(cases):
+                    shape[part] = deepcopy(value)
+                before = deepcopy((data, shape))
+                with self.subTest(part=part, case=index):
+                    if valid:
+                        graph = kg.table_graph(data, shape, scope="s")
+                        has_row = index in (3, 4)
+                        self.assertEqual([node["id"] for node in graph["nodes"]],
+                                         ["s", target] if has_row else ["s"])
+                        expected = {"source": target if part == "nodes" else "s", "relation": relation,
+                                    "target": "s" if part == "nodes" else target}
+                        self.assertEqual(graph["edges"], [expected] if has_row else [])
+                    else:
+                        with self.assertRaisesRegex(ValueError, "a row of a table graph's shape takes"):
+                            kg.table_graph(data, shape, scope="s")
+                    self.assertEqual((data, shape), before)
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
