@@ -587,7 +587,7 @@ class TableGraph(unittest.TestCase):
         self.assertEqual(len(kg.join_graphs([same, kg.table_graph({**self.sheet, "symbols": []} | {"results": []}, scope="c")])["nodes"]),
                          len(same["nodes"]) + 1)
         with self.assertRaisesRegex(ValueError, "differs"):
-            kg.join_graphs([same, {"nodes": [{"id": "Unit:V", "type": "Unit", "name": "volt"}], "edges": []}])
+            kg.join_graphs([same, *({"nodes": [{"id": "Unit:V", "type": "Unit", "name": name}], "edges": []} for name in ("volt", "voltage"))])
 
     def test_other_tables_need_only_their_own_shape(self):
         catalog = {"categories": {"physics": "物理", "health": "生命"},
@@ -602,6 +602,33 @@ class TableGraph(unittest.TestCase):
         self.assertEqual(named["nodes"], [{"id": "D", "type": "Quantity", "name": "拡散率", "min": 0}, {"id": "t", "type": "Quantity"}])
         written = {"nodes": [{"id": "a", "type": "Food", "name": "りんご"}, {"id": "b", "type": "Class"}], "edges": []}
         self.assertEqual(kg.table_graph(written, {"nodes": [{"table": "nodes", "id": "id", "name": "name"}]})["nodes"], written["nodes"])
+
+    def test_a_key_makes_rows_of_several_tables_one_node_and_says_which_column_did(self):
+        shape = {"nodes": [{"table": "tools", "id": "id", "type": "Tool", "name": "title", "key": True}, {"table": "names", "id": "tool", "type": "Tool", "key": True},
+                           {"table": "repos", "id": "name", "type": "Repository", "key": True}, {"table": "site.shelves", "id": "label", "type": "Shelf"},
+                           {"table": "site.shelves.cards", "id": "id", "type": "Card", "relation": "on"}],
+                 "edges": [{"table": "tools", "column": "from", "relation": "madeFrom", "type": "Repository", "split": " "},
+                           {"table": "site.shelves.cards", "column": "tool", "relation": "opens", "type": "Tool"}]}
+        site = {"tools": [{"id": "maps", "title": "地図", "from": "ONTO  Aoi"}, {"id": "chat", "from": ""}], "names": [{"tool": "maps", "en": "Maps"}],
+                "repos": [{"name": "ONTO", "language": "Python"}, {"name": "Aoi"}],
+                "site": {"shelves": [{"label": "上", "cards": [{"id": "c1", "tool": "maps"}]}, {"label": "下", "cards": []}, {"label": "奥"}]}}
+        graph = kg.table_graph(site, shape, scope="top")
+        nodes = {node["id"]: node for node in graph["nodes"]}
+        self.assertEqual(nodes["Tool:maps"], {"id": "Tool:maps", "type": "Tool", "name": "地図", "en": "Maps", "key": ["tools.id", "names.tool"]})
+        self.assertEqual(nodes["Tool:chat"], {"id": "Tool:chat", "type": "Tool", "name": "chat", "key": ["tools.id"]})
+        said = [tuple(edge.values()) for edge in graph["edges"]]
+        self.assertEqual(said, [("top/c1", "on", "top/上"), ("Tool:maps", "madeFrom", "Repository:ONTO"), ("Tool:maps", "madeFrom", "Repository:Aoi"),
+                                ("top/c1", "opens", "Tool:maps")])
+        # another definition points at the same value: the node that describes it is the one that stays, whichever comes first
+        page = kg.table_graph({"uses": "maps", "repo": "ONTO"}, {"type": "Page", "edges": [{"column": "uses", "relation": "in", "type": "Tool"}]}, scope="p")
+        for order in ([graph, page], [page, graph]):
+            joined = kg.join_graphs(order)
+            self.assertEqual([node for node in joined["nodes"] if node["type"] == "Tool" and node["id"] == "Tool:maps"], [nodes["Tool:maps"]])
+        for change, reason in (({"names": [{"tool": "maps", "title": "x", "from": "x"}, {"tool": "maps", "title": "y"}]}, "described twice, with another title"),
+                               ({"tools": [{"title": "無名"}]}, "its key"), ({"tools": [{"id": "maps", "from": "Aio"}]}, "no Repository has that id"),
+                               ({"repos": [{"name": "ONTO", "key": 1}, {"name": "Aoi"}]}, "column key")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                kg.table_graph({**site, **change}, shape)
 
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
