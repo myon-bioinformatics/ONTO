@@ -718,6 +718,32 @@ class TableGraph(unittest.TestCase):
                                 merge()
                         self.assertEqual(repr(data), repr(before))
 
+    def test_a_value_is_one_key_with_or_without_a_variation_selector(self):
+        """🔣 U+FE0F and U+FE0E only choose how a character is drawn: ⚙ kept in one table is ⚙️ pointed at by another."""
+        gear, coloured, text = "\u2699", "\u2699\ufe0f", "\u2699\ufe0e"
+        named = {"nodes": [{"table": "names", "id": "key", "type": "Emoji", "name": "value", "key": True}]}
+        shown = {"nodes": [{"table": "signs", "id": "id", "type": "Sign"}],
+                 "edges": [{"table": "signs", "column": "emoji", "relation": "shownAs", "type": "Emoji"}]}
+        for kept, used in ((gear, coloured), (coloured, gear), (text, coloured), (gear, gear)):
+            names = kg.table_graph({"names": {kept: "gear", "👨\u200d💻": "technologist"}}, named)
+            signs = kg.table_graph({"signs": [{"id": "settings", "emoji": used}, {"id": "work", "emoji": "👨\u200d💻"}, {"id": "man", "emoji": "👨"}]}, shown)
+            for order in ([names, signs], [signs, names]):
+                with self.subTest(kept=ascii(kept), used=ascii(used), first=order[0]["nodes"][0]["type"]):
+                    joined = kg.join_graphs(order)
+                    self.assertEqual({node["id"]: node["name"] for node in joined["nodes"] if node["type"] == "Emoji"},
+                                     {f"Emoji:{gear}": "gear", "Emoji:👨\u200d💻": "technologist", "Emoji:👨": "👨"})   # a joiner is part of the emoji
+                    self.assertEqual([edge["target"] for edge in joined["edges"]], [f"Emoji:{gear}", "Emoji:👨\u200d💻", "Emoji:👨"])
+        alone = kg.table_graph({"signs": [{"id": "settings", "emoji": coloured}, {"id": "again", "emoji": gear}]}, shown)
+        self.assertEqual([node for node in alone["nodes"] if node["type"] == "Emoji"], [{"id": f"Emoji:{gear}", "type": "Emoji", "name": coloured}])
+        faces = {"nodes": [{"table": "faces", "id": "emoji", "type": "Emoji", "key": True}]}
+        rows = [{"emoji": coloured, "mood": "calm"}, {"emoji": gear, "use": "settings"}]
+        for one in (kg.table_graph({"faces": rows}, faces), kg.join_graphs([kg.table_graph({"faces": [row]}, faces) for row in rows])):
+            self.assertEqual(one["nodes"], [{"id": f"Emoji:{gear}", "type": "Emoji", "name": coloured, "mood": "calm", "use": "settings", "key": ["faces.emoji"]}])
+        with self.assertRaisesRegex(ValueError, "described twice, with another name"):
+            kg.table_graph({"names": {gear: "gear", coloured: "cog"}}, named)
+        handles = {"nodes": [{"table": "names", "id": "key", "type": "Emoji", "name": "value"}]}   # no key: ids stay as written
+        self.assertEqual([node["id"] for node in kg.table_graph({"names": {gear: "gear", coloured: "cog"}}, handles)["nodes"]], [gear, coloured])
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
