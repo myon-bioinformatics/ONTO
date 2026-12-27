@@ -744,6 +744,40 @@ class TableGraph(unittest.TestCase):
         handles = {"nodes": [{"table": "names", "id": "key", "type": "Emoji", "name": "value"}]}   # no key: ids stay as written
         self.assertEqual([node["id"] for node in kg.table_graph({"names": {gear: "gear", coloured: "cog"}}, handles)["nodes"]], [gear, coloured])
 
+    def test_mapping_keys_cannot_be_replaced_by_row_columns(self):
+        cases = (
+            ({"a": "value"}, True), ({"a": {"value": 1}}, True),
+            ({"a": {"key": "a", "value": 1}}, True),
+            ({"a": {"key": "b", "value": 1}}, False),
+            ({"a": {"key": True}}, False), ({"a": {"key": None}}, False),
+            ({"a": {"key": []}}, False), ({"a": {"key": ""}}, False),
+            ({"a": {"key": "b"}, "b": {"key": "a"}}, False),
+            ({"a": {"key": "a"}, "b": {"key": "b"}}, True),
+            ({"⚙": {"key": "⚙️"}}, False), ({}, True),
+        )
+        for rows, valid in cases:
+            for keyed in (False, True):
+                for nested in (False, True):
+                    with self.subTest(rows=rows, keyed=keyed, nested=nested):
+                        place = {"table": "groups.entries" if nested else "entries",
+                                 "id": "key", "type": "Entry", "key": keyed}
+                        data = {"groups": [{"id": "g", "entries": rows}]} if nested else {"entries": rows}
+                        shape = {"nodes": ([{"table": "groups", "id": "id", "type": "Group"}]
+                                           if nested else []) + [place]}
+                        before = deepcopy((data, shape))
+                        if valid:
+                            graph = kg.table_graph(data, shape, scope="s")
+                            expected = [f"Entry:{key}" if keyed else f"s/{key}" for key in rows]
+                            self.assertEqual([n["id"] for n in graph["nodes"] if n["type"] == "Entry"], expected)
+                            self.assertEqual(graph["edges"], [
+                                {"source": identity, "relation": "partOf", "target": "s/g"}
+                                for identity in expected if nested
+                            ])
+                        else:
+                            with self.assertRaisesRegex(ValueError, "row key contradicts its mapping key"):
+                                kg.table_graph(data, shape, scope="s")
+                        self.assertEqual((data, shape), before)
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
