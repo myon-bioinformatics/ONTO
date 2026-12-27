@@ -839,6 +839,32 @@ class TableGraph(unittest.TestCase):
                             kg.table_graph(data, shape, scope="s")
                     self.assertEqual((data, shape), before)
 
+    def test_typed_handles_do_not_depend_on_table_declaration_order(self):
+        from itertools import product
+
+        for handle, reverse, mode in product(("a", "日本語", "⚙"), (False, True),
+                                              ("ambiguous", "same", "different", "different-kind")):
+            with self.subTest(handle=handle, reverse=reverse, mode=mode):
+                left = {"table": "left", "id": "id", "type": "Thing", "key": True}
+                right = {"table": "right", "id": "id",
+                         "type": "Other" if mode == "different-kind" else "Thing",
+                         "key": mode == "same"}
+                data = {"left": [{"id": handle}],
+                        "right": [{"id": handle + "2" if mode == "different" else handle}],
+                        "uses": handle}
+                shape = {"type": "Document", "nodes": [right, left] if reverse else [left, right],
+                         "edges": [{"column": "uses", "relation": "uses", "type": "Thing"}]}
+                before = deepcopy((data, shape))
+                if mode == "ambiguous":
+                    with self.assertRaisesRegex(ValueError, "ambiguous row id"):
+                        kg.table_graph(data, shape, scope="s")
+                else:
+                    graph = kg.table_graph(data, shape, scope="s")
+                    self.assertEqual([edge for edge in graph["edges"] if edge["relation"] == "uses"],
+                                     [{"source": "s", "relation": "uses", "target": "Thing:" + handle}])
+                    self.assertEqual(len(graph["nodes"]), 2 if mode == "same" else 3)
+                self.assertEqual((data, shape), before)
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
