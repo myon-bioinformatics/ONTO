@@ -1,6 +1,10 @@
 """OWL named-axiom inspection and SHACL optional validation boundaries."""
+import json
+import os
+import stat
 import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -123,6 +127,117 @@ class ShaclAdapterTests(unittest.TestCase):
         data.add((URIRef("urn:food:bad"), URIRef("urn:food:protein_g"),
                   Literal(Decimal("3.0"), datatype=XSD.decimal)))
         self.assertTrue(shacl.check(data, shapes)["conforms"])
+
+
+FAKE_LEANRDF = """#!{python}
+import json
+import sys
+
+args = sys.argv[1:]
+assert args[0] == "validate" and "--json" in args, args
+data = open(args[args.index("--data") + 1]).read()
+shapes = open(args[args.index("--shapes") + 1]).read()
+if "minCuont" in shapes:
+    print("error: shapes: _:shapes_genid1 uses "
+          "<http://www.w3.org/ns/shacl#minCuont>, which LeanRDF does not "
+          "support; it is refused, not ignored", file=sys.stderr)
+    raise SystemExit(3)
+if "urn:food:bad" in data:
+    print(json.dumps({{"verdict": "rejected", "conforms": False, "results": [{{
+        "focus": "urn:food:bad", "path": "urn:food:protein_g", "value": "-1",
+        "source": "urn:food:FoodShape", "component": "MinInclusiveConstraintComponent",
+        "severity": "Violation", "messages": ["must be nonnegative"]}}],
+        "undetermined": []}}))
+    raise SystemExit(1)
+print(json.dumps({{"verdict": "proven", "conforms": True, "results": [],
+                   "undetermined": []}}))
+"""
+
+MISSPELLED_SHAPES = """@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix food: <urn:food:> .
+food:FoodShape a sh:NodeShape ;
+    sh:targetClass food:Food ;
+    sh:property [ sh:path food:protein_g ; sh:minCuont 1 ] .
+"""
+
+
+class LeanrdfEngineTests(unittest.TestCase):
+    """LeanRDF optional engine via a fake binary; the real binary is unverified."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.binary = root / "leanrdf-shacl"
+        self.binary.write_text(FAKE_LEANRDF.format(python=sys.executable))
+        self.binary.chmod(self.binary.stat().st_mode | stat.S_IXUSR)
+        self.data = root / "data.ttl"
+        self.shapes = root / "shapes.ttl"
+        self.shapes.write_text((ROOT / "examples/food-shapes.ttl").read_text())
+
+    def check(self, data_text):
+        self.data.write_text(data_text)
+        return shacl.check(self.data, self.shapes, engine="leanrdf", binary=self.binary)
+
+    def test_conforms_exit_0(self):
+        got = self.check("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n")
+        self.assertTrue(got["conforms"])
+        self.assertEqual(got["engine"], "leanrdf")
+        self.assertEqual(got["pinned_engine_version"], shacl.LEANRDF_VERSION)
+        self.assertEqual(got["exit_code"], 0)
+        self.assertEqual(set(got["input_sha256"]), {"data", "shapes"})
+        self.assertEqual(got["results"], [])
+
+    def test_violation_exit_1_normalized(self):
+        got = self.check("@prefix food: <urn:food:> .\nfood:bad a food:Food .\n"
+                         .replace("food:bad", "<urn:food:bad>"))
+        self.assertFalse(got["conforms"])
+        self.assertEqual(got["exit_code"], 1)
+        self.assertNotIn("error", got)
+        self.assertEqual(got["results"][0]["focus"], ["urn:food:bad"])
+        self.assertEqual(got["results"][0]["path"], ["urn:food:protein_g"])
+        self.assertEqual(got["results"][0]["message"], ["must be nonnegative"])
+
+    def test_misspelled_constraint_exit_3_keeps_name(self):
+        self.shapes.write_text(MISSPELLED_SHAPES)
+        got = self.check("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n")
+        self.assertFalse(got["conforms"])
+        self.assertEqual(got["error"], "input-error")
+        self.assertEqual(got["exit_code"], 3)
+        self.assertIn("minCuont", got["results"][0]["message"][0])
+
+    def test_missing_binary_is_explicit_error_not_pass(self):
+        with patch.dict(os.environ, {}, clear=True), \
+                patch("ontolib.shacl.shutil.which", return_value=None):
+            with self.assertRaisesRegex(RuntimeError, "unverified, not a pass"):
+                shacl.check(self.data, self.shapes, engine="leanrdf")
+
+    def test_engine_and_inference_are_explicit(self):
+        with self.assertRaisesRegex(ValueError, "engine"):
+            shacl.check(object(), object(), engine="magic")
+        with self.assertRaisesRegex(ValueError, "inference"):
+            shacl.check(self.data, self.shapes, engine="leanrdf",
+                        binary=self.binary, inference="rdfs")
+
+    def test_cli_exit_codes(self):
+        cases = [
+            ("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n",
+             (ROOT / "examples/food-shapes.ttl").read_text(), 0),
+            ("<urn:food:bad> a <urn:food:Food> .\n",
+             (ROOT / "examples/food-shapes.ttl").read_text(), 1),
+            ("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n",
+             MISSPELLED_SHAPES, 2),
+        ]
+        for data_text, shapes_text, expected in cases:
+            self.data.write_text(data_text)
+            self.shapes.write_text(shapes_text)
+            completed = subprocess.run(
+                [sys.executable, "-S", "onto.py", "shacl", str(self.data),
+                 str(self.shapes), "--engine", "leanrdf",
+                 "--leanrdf-bin", str(self.binary)],
+                cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(completed.returncode, expected, completed.stderr)
+            self.assertEqual(json.loads(completed.stdout)["engine"], "leanrdf")
 
 
 if __name__ == "__main__":

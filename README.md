@@ -382,7 +382,7 @@ PYTHONPATH=../QueRyu python -S onto.py exchange query graph.ttl 'SELECT ?s ?p ?o
 ## 🦉 OWL と SHACL の責務
 
 - **OWL/RDFS公理の正本はONTOの `ontolib/ontology.py`**。`named_axioms(graph)` は `rdfs:subClassOf`、`owl:equivalentClass`、`owl:disjointWith` など名前付きIRI間の公理をRDFから抽出します。複雑な匿名クラス式は黙って捨てずエラーにします。**推論器でもOWL 2全仕様のパーサでもありません**。OWL importsは自動取得しません。
-- **SHACLのCLI入口は `onto.py shacl`、検証実装は `ontolib/shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ `onto-shared[shacl]` の `pyshacl` を使用。入力のRDFグラフとshapesグラフを突き合わせ、違反の有無と結果をJSONで返します。既定は推論なし・importなし。未導入時は成功扱いにせず明示的に停止します。
+- **SHACLのCLI入口は `onto.py shacl`、検証実装は `ontolib/shacl.py`**。規格の検証ロジックを独自に再実装せず、必要なときだけ任意エンジンを使用。既定は `onto-shared[shacl]` の `pyshacl`（推論なし・importなし）。`--engine leanrdf` で LeanRDF（Volland/rdf-lean、MIT OR Apache-2.0）の配布バイナリ `leanrdf-shacl validate` をsubprocessで呼べます（版とtarballのSHA-256は `ontolib/shacl.py` にピン留め、Lake依存なし、Linux/macOSのみ）。未対応・綴りミスの制約（例: `sh:minCuont`）は黙って無視されず入力エラーとして名前付きで報告されます。どちらも未導入時は成功扱いにせず明示的に停止します（unverified）。LeanRDFのOWL/SPARQLは使わず、OWL/SWRLはOnTautoLogy、SPARQL/CypherはQueRyu、語彙はTaxOntOyのままです。
 - **OWL/SWRLに基づく推論と反例の探索はOnTautoLogy**。既存の命題論理エンジンとOWL 2 DL/SWRLの完全実装は同じではありません。未対応規則を黙って論理的帰結と見なさない方針です。
 - **Cypher/SPARQLのクエリ生成・発行と取得はQueRyu**。ONTOはRDFの語彙、字句・公理の表現とグラフの操作に専念します。
 
@@ -393,6 +393,10 @@ python onto.py owl examples/food-ontology.ttl
 uv pip install '.[shacl]'
 python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl
 # 上記サンプルは負のタンパク質値を含むため、規格違反の終了コード1を期待
+# LeanRDF任意エンジン（配布バイナリをPATHに置くか --leanrdf-bin / LEANRDF_SHACL_BIN で指定）
+python onto.py shacl examples/food-data.ttl examples/food-shapes.ttl --engine leanrdf
+# 終了コード対応: 適合0 / 違反1 / 入力エラー・証明書棄却・バイナリ不在2
+# （LeanRDF側の 0適合・1不適合・2証明書棄却・3入力エラーはJSONの exit_code に保持）
 ```
 
 食品値の欠測はOWLのオープンワールド推論だけでは違反と断定できません。必須値・非負値・型のような**データ品質のチェックはSHACL**で扱います。OWLの公理からの論理的帰結はOnTautoLogyに渡します。

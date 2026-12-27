@@ -301,6 +301,9 @@ def main(argv=None):
         if action == "shacl":
             cmd.add_argument("shapes", type=Path, help="SHACL shapes RDF file")
             cmd.add_argument("--inference", choices=("none", "rdfs", "owlrl", "both"), default="none")
+            cmd.add_argument("--engine", choices=("pyshacl", "leanrdf"), default="pyshacl",
+                             help="SHACL engine: pyshacl (default) or the pinned LeanRDF leanrdf-shacl binary")
+            cmd.add_argument("--leanrdf-bin", help="path to leanrdf-shacl (default: LEANRDF_SHACL_BIN, LEANRDF_BIN, PATH)")
         if action == "concept-memberships":
             cmd.add_argument("--topic", action="append", help="select an existing topic ID; repeat to include more")
         if action == "focus":
@@ -334,6 +337,14 @@ def main(argv=None):
         return 0
     try:
         if args.action in ("owl", "shacl"):
+            if args.action == "shacl" and args.engine == "leanrdf":
+                # File paths go straight to the binary; no rdflib needed.
+                from ontolib import shacl
+                result = shacl.check(args.graph, args.shapes, inference=args.inference,
+                                     engine="leanrdf", binary=args.leanrdf_bin)
+                print(_dump(result, args.format))
+                # 0 conforms / 1 violation / 2 engine input error or missing binary.
+                return 2 if result.get("error") else (0 if result["conforms"] else 1)
             from ontolib import ontology
             rdf = ontology.read_graph(args.graph)
             if args.action == "owl":
