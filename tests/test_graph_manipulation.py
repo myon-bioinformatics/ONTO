@@ -1,6 +1,7 @@
 """Builder, focus/slice, visual rotation, masking and adversarial graph regression."""
 import json
 import random
+import re
 import subprocess
 import sys
 import unittest
@@ -73,6 +74,71 @@ class DefinitionGraph(unittest.TestCase):
         for invalid in (cycle, {1: "nonstring key"}, float("nan")):
             with self.subTest(), self.assertRaises(ValueError):
                 kg.record_graph(invalid, source=self.source("invalid"))
+
+    def test_record_graph_rejects_each_tampered_source_and_structure(self):
+        value = {"title": "計算", "items": [1, {"unit": "W"}], "note": None, "ratio": 1.5}
+        source = self.source(json.dumps(value, ensure_ascii=False))
+        graph = kg.record_graph(value, source=source)
+        self.assertEqual(kg.record_from_graph(graph), value)
+        root = graph["root"]
+
+        def node(pointer):
+            return next(n for n in graph["nodes"] if n["pointer"] == pointer)
+
+        def tampered(change):
+            corrupt = deepcopy(graph)
+            change(corrupt)
+            return corrupt
+
+        def set_edge(pointer, **fields):
+            target = node(pointer)["id"]
+            return lambda g: next(e for e in g["edges"] if e["target"] == target).update(fields)
+
+        def set_node_value(pointer, spelled):
+            identifier = node(pointer)["id"]
+            return lambda g: next(n for n in g["nodes"] if n["id"] == identifier).update(value=spelled)
+
+        def drop_value(pointer):
+            identifier = node(pointer)["id"]
+            return lambda g: next(n for n in g["nodes"] if n["id"] == identifier).pop("value")
+
+        digest = source["sha256"]
+        for bad_source in (None, "definition.toon", {**source, "id": ""}, {**source, "id": 1},
+                           {**source, "sha256": digest.upper()}, {**source, "sha256": digest[:-1]}):
+            with self.subTest(source=bad_source), self.assertRaisesRegex(
+                    ValueError, "^source needs an id and SHA-256 of the original bytes$"):
+                kg.record_graph(value, source=bad_source)
+        with self.assertRaisesRegex(ValueError, "^source needs an id and SHA-256 of the original bytes$"):
+            kg.record_from_graph(tampered(lambda g: g.update(source={**source, "sha256": "not-a-digest"})))
+
+        cases = [
+            ("schema mismatch", lambda g: g.update(schema="kg-record-graph/2"), "expected kg-record-graph/1"),
+            ("schema missing", lambda g: g.pop("schema"), "expected kg-record-graph/1"),
+            ("not a graph", None, "expected kg-record-graph/1"),
+            ("dangling target", set_edge("/title", target=root + "/missing"), "dangling record graph edge"),
+            ("dangling source", set_edge("/title", source=root + "/missing"), "dangling record graph edge"),
+            ("negative position", set_edge("/title", position=-1), "invalid record graph position"),
+            ("boolean position", set_edge("/title", position=True), "invalid record graph position"),
+            ("missing root node", lambda g: g.update(root=root + "/missing"), "missing or repeated record graph node"),
+            ("repeated node", set_edge("/note", target=node("/title")["id"]), "missing or repeated record graph node"),
+            ("position gap", set_edge("/note", position=5), "record graph positions must be consecutive"),
+            ("object edge kind", set_edge("/title", kind="hasItem"), "invalid record object edge"),
+            ("object edge key", set_edge("/title", key=1), "invalid record object edge"),
+            ("duplicate field", set_edge("/note", key="title"), "duplicate record field"),
+            ("array edge kind", set_edge("/items/0", kind="hasField"), "invalid record array edge"),
+            ("scalar without value", drop_value("/title"), "invalid record scalar node"),
+            ("scalar with children", set_edge("/items/1/unit", source=node("/title")["id"]),
+             "invalid record scalar node"),
+            ("number without spelling", set_node_value("/ratio", 1.5), "invalid record Number"),
+            ("number spelling not a string", set_node_value("/ratio", None), "invalid record Number"),
+            ("number spelling not numeric", set_node_value("/ratio", "abc"), "invalid record Number"),
+            ("number spelling not canonical", set_node_value("/ratio", "1.50"), "record Number is not canonical and finite"),
+            ("number spelling infinite", set_node_value("/ratio", "inf"), "record Number is not canonical and finite"),
+        ]
+        for label, change, message in cases:
+            corrupt = [] if change is None else tampered(change)
+            with self.subTest(label), self.assertRaisesRegex(ValueError, "^" + re.escape(message) + "$"):
+                kg.record_from_graph(corrupt)
 
 
 class GraphManipulation(unittest.TestCase):
