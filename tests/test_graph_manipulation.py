@@ -630,6 +630,41 @@ class TableGraph(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 kg.table_graph({**site, **change}, shape)
 
+    def test_nested_table_containment_is_independent_of_declaration_order(self):
+        from itertools import permutations, product
+
+        for keyed, rooted, order in product((False, True), (False, True), permutations(range(3))):
+            with self.subTest(keyed=keyed, rooted=rooted, order=order):
+                data = {"shelves": [
+                    {"id": "a", "cards": [{"id": "b", "items": [{"id": "c"}]}]},
+                    {"id": "d", "cards": [{"id": "e", "items": [{"id": "f"}]}]},
+                ]}
+                places = [
+                    {"table": "shelves", "id": "id", "type": "Shelf", "key": keyed},
+                    {"table": "shelves.cards", "id": "id", "type": "Card", "key": keyed, "relation": "on"},
+                    {"table": "shelves.cards.items", "id": "id", "type": "Item", "key": keyed},
+                ]
+                shape = {"nodes": [places[i] for i in order], **({"type": "Root"} if rooted else {})}
+                original = deepcopy((data, shape))
+                def node_id(kind, value):
+                    return f"{kind}:{value}" if keyed else f"s/{value}"
+
+                expected = {(node_id("Card", b), "on", node_id("Shelf", a))
+                            for a, b in (("a", "b"), ("d", "e"))}
+                expected |= {(node_id("Item", c), "partOf", node_id("Card", b))
+                             for b, c in (("b", "c"), ("e", "f"))}
+                if rooted:
+                    expected |= {(node_id("Shelf", a), "partOf", "s") for a in ("a", "d")}
+                graph = kg.table_graph(data, shape, scope="s")
+                actual = {(e["source"], e["relation"], e["target"]) for e in graph["edges"]}
+                self.assertEqual(actual, expected)
+                self.assertEqual(len(graph["edges"]), len(expected))
+                self.assertEqual({n["id"] for n in graph["nodes"]},
+                                 {node_id(k, v) for k, v in (("Shelf", "a"), ("Shelf", "d"),
+                                  ("Card", "b"), ("Card", "e"), ("Item", "c"), ("Item", "f"))}
+                                 | ({"s"} if rooted else set()))
+                self.assertEqual((data, shape), original)
+
     def test_a_shape_that_does_not_fit_is_refused(self):
         def change(part, row, **cells):
             sheet = deepcopy(self.sheet)
