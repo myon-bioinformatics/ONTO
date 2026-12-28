@@ -903,6 +903,57 @@ class SearchTraceTests(unittest.TestCase):
                 self.assertEqual(trace["nodes"], list(names.values()))
         self.assertEqual(before, (list(g.nodes), list(g.edges)))
 
+
+    def test_search_trace_projection_is_independent_of_shared_solver(self):
+        from unittest.mock import patch
+
+        edges = [("S", "r", "A"), ("B", "r", "S"), ("S", "s", "B"),
+                 ("S", "r", "S"), ("S", "s", "A"), ("A", "s", "Z")]
+        root = ("visit", "S", None, 0)
+        loop = ("seen", "S", "S", None)
+        a = ("visit", "A", "S", 1)
+        b = ("visit", "B", "S", 1)
+        da = ("discover", "A", "S", 1)
+        db = ("discover", "B", "S", 1)
+        sa = ("seen", "S", "A", None)
+        sb = ("seen", "S", "B", None)
+        cases = {
+            "out": ([("S", "A"), ("S", "S"), ("B", "S")],
+                    [root, da, loop, a], [root, a, loop]),
+            "in": ([("S", "B"), ("S", "S"), ("A", "S")],
+                   [root, db, loop, b], [root, b, loop]),
+            "both": ([("S", "A"), ("S", "B"), ("S", "S"), ("A", "S"), ("B", "S")],
+                     [root, da, db, loop, a, sa, b, sb], [root, a, sa, b, sb, loop]),
+        }
+        for labels in (("S", "A", "B", "Z", "r", "s"),
+                       ("起点", "甲", "乙", "孤立", "依存", "除外")):
+            names = dict(zip("SABZrs", labels))
+            g = graph([names[n] for n in "SABZ"],
+                      [(names[x], names[p], names[y]) for x, p, y in edges])
+            before = (list(g.nodes), list(g.edges))
+            for direction, (arcs, bfs, dfs) in cases.items():
+                for selected in (True, False):
+                    predicates = (names["r"],) if selected else ()
+                    projected = arcs if selected else []
+                    for kind, expected in (("breadth_first", bfs), ("depth_first", dfs)):
+                        expected = expected if selected else [root]
+                        with self.subTest(labels=labels, direction=direction, predicates=predicates, kind=kind):
+                            with patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection, \
+                                 patch.object(ga, "_" + kind, wraps=getattr(ga, "_" + kind)) as solver:
+                                trace = getattr(ga, kind + "_trace")(g, names["S"],
+                                    predicates=predicates, direction=direction)
+                                self.assertEqual(projection.call_count, 1)
+                                self.assertEqual(solver.call_count, 1)
+                            self.assertEqual(trace["start"], names["S"])
+                            self.assertEqual(trace["nodes"], [names[n] for n in "SABZ"])
+                            self.assertEqual(trace["edges"], [{"source": names[x], "target": names[y]}
+                                                               for x, y in projected])
+                            self.assert_trace_events(trace, expected, names)
+                            self.assertEqual(trace["result"]["order"],
+                                             [names[n] for event, n, _, _ in expected if event == "visit"])
+            self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
+
     def test_search_traces_replay_canonical_orders_under_filters(self):
         import json
         import random
