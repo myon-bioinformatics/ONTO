@@ -373,6 +373,27 @@ class GraphAlgorithmsTest(unittest.TestCase):
             self.assertIs(search.call_args_list[0].args[0],
                           search.call_args_list[1].args[0])
 
+    def test_closure_sparse_and_dense_results_keep_declaration_order(self):
+        # Disjoint three-cycles and a longer chain in the same projection.
+        # Expected reachability follows the construction, not another search.
+        for prefix in ("node-", "節点-"):
+            names = [f"{prefix}{i}" for i in range(96)]
+            order = list(range(94, -1, -2)) + list(range(1, 96, 2))
+            edges = [(names[i], "r", names[i // 3 * 3 + (i + 1) % 3])
+                     for i in range(48)]
+            edges += [(names[i], "r", names[i + 1]) for i in range(48, 95)]
+            edges += [(names[95], "other", names[0]),
+                      (names[0], "other", names[48])]
+            expected = [(names[i], names[j]) for i in order for j in order
+                        if (i < 48 and j < 48 and i // 3 == j // 3)
+                        or (48 <= i < j)]
+            g = graph([names[i] for i in order], edges[::-1])
+            before = (list(g.nodes), list(g.edges))
+            with self.subTest(prefix=prefix):
+                self.assertEqual(ga.transitive_closure(g, "r"), expected)
+                self.assertEqual(ga.transitive_closure(g, "missing"), [])
+                self.assertEqual((list(g.nodes), list(g.edges)), before)
+
     def test_reduction_against_independent_edge_removal(self):
         # Two opposite topological orders, deliberately different from the
         # graph's insertion order; an unselected predicate may create cycles.
