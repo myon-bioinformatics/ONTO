@@ -3706,9 +3706,12 @@ def fast_random_projection(graph, dimensions, *, predicates=None, direction="bot
                              for a, b in zip(result[n], row)]
 
     accumulate(previous, self_influence)
+    if coefficients:
+        # Preserve the summation order, but prepare it once for all dimensions/steps.
+        adj = {n: tuple(sorted(neighbors)) if neighbors else () for n, neighbors in adj.items()}
     for coefficient in coefficients:
         previous = {
-            n: [math.fsum(previous[v][i] for v in sorted(neighbors)) / len(neighbors)
+            n: [math.fsum(previous[v][i] for v in neighbors) / len(neighbors)
                 for i in range(dimensions)] if neighbors else [0.0] * dimensions
             for n, neighbors in adj.items()
         }
