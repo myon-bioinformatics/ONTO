@@ -1861,10 +1861,18 @@ def clique_count(graph, k, *, predicates=None):
     """Exact count of size-k cliques in the simple undirected projection.
 
     Includes per-node participation; exponential worst case, for small inputs.
-    Uses ordered candidate intersections and no recursion.
+    Sizes 1–3 use direct counts and the shared triangle calculation.
+    Larger sizes use ordered candidate intersections and no recursion.
     """
     _integer(k, "k", 1)
+    if k == 3:
+        return triangle_count(graph, predicates=predicates)
     adj = _simple(graph, predicates)
+    if k == 1:
+        return {"total": len(adj), "per_node": dict.fromkeys(adj, 1)}
+    if k == 2:
+        per_node = {node: len(neighbors) for node, neighbors in adj.items()}
+        return {"total": sum(per_node.values()) // 2, "per_node": per_node}
     per_node = dict.fromkeys(adj, 0)
     if k > len(adj):
         return {"total": 0, "per_node": per_node}
