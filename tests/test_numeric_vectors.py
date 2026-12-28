@@ -1,5 +1,7 @@
 """Measured numeric vectors keep magnitude, provenance, and deterministic nearest results."""
 import json
+import math
+from itertools import product
 import sys
 import unittest
 from pathlib import Path
@@ -38,6 +40,40 @@ class NumericTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ga.weighted_rms([100, 10, 2, 10], [100, 10, 2, 10],
                             weights=[1, 0, 0, 0], scales=[100, 10, 10, 25], active=(1, 2, 3))
+
+    def test_active_iterable_shared_across_candidates(self):
+        query = [100, 10, 2, 10]
+        for prefix, reverse, axes, k, excluded, factory in product(
+            ("", "節点"), (False, True), ((1, 3), (3, 1)), (1, 3, 10),
+            ((), ("a",), ("a", "b", "c", "d")),
+            (list, tuple, iter, lambda values: (v for v in values)),
+        ):
+            with self.subTest(prefix=prefix, reverse=reverse, axes=axes, k=k,
+                              excluded=excluded, factory=factory.__name__):
+                index = kg.numeric_index(
+                    {prefix + key: vector for key, vector in self.index["docs"].items()},
+                    dimensions=self.index["dimensions"], source_sha256=self.sha)
+                if reverse:
+                    index["docs"] = dict(reversed(list(index["docs"].items())))
+                before = json.dumps(index)
+                # Independent distances on axes 1 and 3; ignore energy and fat.
+                expected = [(prefix + key, score) for key, score in
+                            (("a", 0.0), ("c", 0.0), ("d", math.sqrt(5)), ("b", 10.0))
+                            if key not in excluded][:k]
+                actual = ga.numeric_search(
+                    index, query, k=k, active=factory(axes),
+                    exclude=tuple(prefix + key for key in excluded),
+                    expected_source_sha256=self.sha)
+                self.assertEqual(actual, expected)
+                self.assertEqual(json.dumps(index), before)
+
+    def test_active_iterator_invalid_selection(self):
+        for axes, factory in product(
+            ((), (1, 1), (4,), (-1,), (True,), ("1",)), (list, tuple, iter),
+        ):
+            with self.subTest(axes=axes, factory=factory.__name__):
+                with self.assertRaisesRegex(ValueError, "active dimensions"):
+                    ga.numeric_search(self.index, [100, 10, 2, 10], active=factory(axes))
 
     def test_invalid_values_never_become_zero(self):
         for invalid in (None, float("nan"), float("inf"), True):
