@@ -336,6 +336,43 @@ class GraphAlgorithmsTest(unittest.TestCase):
         g.link("d", "r", "d")
         self.assertIn(("d", "d"), ga.transitive_closure(g, "r"))
 
+    def test_closure_reuses_projection_with_cycles_and_renames(self):
+        from itertools import product
+        from unittest.mock import patch
+
+        # Exhaust all directed graphs on three nodes, including loops.
+        # The independent Boolean closure starts with edges, not identity.
+        for names in (("a", "b", "c"), ("甲", "乙", "丙")):
+            pairs = list(product(names, repeat=2))
+            for mask in range(1 << len(pairs)):
+                selected = {pair for i, pair in enumerate(pairs) if mask & (1 << i)}
+                closure = selected.copy()
+                for k in names:
+                    closure |= {(a, b) for a, b in pairs
+                                if (a, k) in closure and (k, b) in closure}
+                edges = [(a, "r", b) for a, b in pairs if (a, b) in selected]
+                edges += [(a, "other", b) for a, b in pairs]
+                for order in (names, names[::-1]):
+                    g = graph(order, edges if order == names else edges[::-1])
+                    before = (list(g.nodes), list(g.edges))
+                    expected = [(a, b) for a in order for b in order
+                                if (a, b) in closure]
+                    with self.subTest(names=names, mask=mask, order=order):
+                        self.assertEqual(ga.transitive_closure(g, "r"), expected)
+                        self.assertEqual(ga.transitive_closure(g, "missing"), [])
+                        self.assertEqual((list(g.nodes), list(g.edges)), before)
+
+        g = graph("abcd", [("a", "r", "b"), ("b", "r", "a"),
+                           ("c", "other", "d"), ("d", "other", "d")])
+        with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+              patch.object(ga, "_breadth_first", wraps=ga._breadth_first) as search):
+            self.assertEqual(ga.transitive_closure(g, "r"),
+                             [("a", "a"), ("a", "b"), ("b", "a"), ("b", "b")])
+            self.assertEqual(projection.call_count, 1)
+            self.assertEqual(search.call_count, 2)
+            self.assertIs(search.call_args_list[0].args[0],
+                          search.call_args_list[1].args[0])
+
     def test_reduction_against_independent_edge_removal(self):
         # Two opposite topological orders, deliberately different from the
         # graph's insertion order; an unselected predicate may create cycles.
