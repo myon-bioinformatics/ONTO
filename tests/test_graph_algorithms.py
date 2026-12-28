@@ -845,13 +845,30 @@ class CriticalPathAndIndependentSetTests(unittest.TestCase):
         self.assertEqual(g.edges, before)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class SearchTraceTests(unittest.TestCase):
     EDGES = [("S", "heavy", "A"), ("S", "light", "A"), ("S", "link", "B"),
              ("B", "link", "A"), ("B", "link", "G"), ("A", "link", "G")]
+
+    BFS_EVENTS = [("visit", "S", None, 0), ("discover", "A", "S", 1),
+                  ("discover", "B", "S", 1), ("visit", "A", "S", 1),
+                  ("discover", "G", "A", 2), ("visit", "B", "S", 1),
+                  ("seen", "A", "B", None), ("seen", "G", "B", None),
+                  ("visit", "G", "A", 2)]
+    DFS_EVENTS = [("visit", "S", None, 0), ("visit", "A", "S", 1),
+                  ("visit", "G", "A", 2), ("visit", "B", "S", 1),
+                  ("seen", "A", "B", None), ("seen", "G", "B", None)]
+
+    def assert_trace_events(self, trace, expected, names=None):
+        if names is None:
+            names = dict(zip("SABGZ", "SABGZ"))
+        events = []
+        for kind, node, parent, depth in expected:
+            event = {"kind": kind, "node": names[node],
+                     "parent": None if parent is None else names[parent]}
+            if depth is not None:
+                event["depth"] = depth
+            events.append(event)
+        self.assertEqual(trace["events"], events)
 
     def test_breadth_first_matches_layers_and_trace_replays_it(self):
         g = graph("SABGZ", self.EDGES)
@@ -861,11 +878,7 @@ class SearchTraceTests(unittest.TestCase):
         self.assertEqual(trace["edges"], [{"source": a, "target": b}
                                           for a, b in [("S", "A"), ("S", "B"), ("A", "G"),
                                                        ("B", "A"), ("B", "G")]])
-        self.assertEqual([(e["kind"], e["node"], e["parent"]) for e in trace["events"]],
-                         [("visit", "S", None), ("discover", "A", "S"), ("discover", "B", "S"),
-                          ("visit", "A", "S"), ("discover", "G", "A"),
-                          ("visit", "B", "S"), ("seen", "A", "B"), ("seen", "G", "B"),
-                          ("visit", "G", "A")])
+        self.assert_trace_events(trace, self.BFS_EVENTS)
         self.assertNotIn("Z", trace["result"]["order"])
 
     def test_depth_first_trace_keeps_depth_first_order_and_skipped_entries(self):
@@ -874,8 +887,21 @@ class SearchTraceTests(unittest.TestCase):
         self.assertEqual(trace["result"]["order"], ["S", *ga.depth_first(g, "S")])
         visits = [e["node"] for e in trace["events"] if e["kind"] == "visit"]
         self.assertEqual(visits, trace["result"]["order"])
-        for e in trace["events"]:
-            self.assertIn(e["kind"], ("visit", "seen"))
+        self.assert_trace_events(trace, self.DFS_EVENTS)
+
+    def test_search_trace_coordinated_rename_preserves_events(self):
+        names = dict(zip("SABGZ", ("起点", "甲", "乙", "終点", "孤立")))
+        g = graph(names.values(), [(names[a], p, names[b]) for a, p, b in self.EDGES])
+        before = (list(g.nodes), list(g.edges))
+        for search, expected in ((ga.breadth_first_trace, self.BFS_EVENTS),
+                                 (ga.depth_first_trace, self.DFS_EVENTS)):
+            with self.subTest(search=search.__name__):
+                trace = search(g, names["S"])
+                self.assert_trace_events(trace, expected, names)
+                self.assertEqual(trace["result"]["order"],
+                                 [names[node] for kind, node, _, _ in expected if kind == "visit"])
+                self.assertEqual(trace["nodes"], list(names.values()))
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
 
     def test_search_traces_replay_canonical_orders_under_filters(self):
         import json
@@ -905,3 +931,7 @@ class SearchTraceTests(unittest.TestCase):
                 getattr(ga, name)(g, "missing")
             with self.assertRaises(ValueError):
                 getattr(ga, name)(g, "a", predicates="r")
+
+
+if __name__ == "__main__":
+    unittest.main()
