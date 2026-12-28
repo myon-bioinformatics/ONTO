@@ -3752,9 +3752,9 @@ def _numeric_distance_parameters(length, weights, scales, active):
     if active is None:
         active = tuple(range(length))
     active = tuple(active)
-    if not active or len(set(active)) != len(active) or any(
+    if not active or any(
         isinstance(i, bool) or not isinstance(i, int) or i not in range(length) for i in active
-    ):
+    ) or len(set(active)) != len(active):
         raise ValueError("active dimensions must be unique valid integer indices")
     total = math.fsum(w[i] for i in active)
     if total <= 0:
