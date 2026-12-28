@@ -92,9 +92,12 @@ def _numeric_values(vector, *, length=None):
         raise ValueError("numeric vector must be a nonempty list or tuple")
     if length is not None and len(vector) != length:
         raise ValueError("numeric vector dimensions differ")
-    if any(isinstance(v, bool) or not isinstance(v, (float, int)) or not math.isfinite(v) for v in vector):
-        raise ValueError("numeric vectors must contain finite numbers only")
-    return [float(v) for v in vector]
+    try:
+        if any(isinstance(v, bool) or not isinstance(v, (float, int)) or not math.isfinite(v) for v in vector):
+            raise ValueError("numeric vectors must contain finite numbers only")
+        return [float(v) for v in vector]
+    except OverflowError as exc:
+        raise ValueError("numeric vectors must contain finite numbers only") from exc
 
 
 def numeric_index(vectors, *, dimensions=None, source_sha256=None):
@@ -107,10 +110,10 @@ def numeric_index(vectors, *, dimensions=None, source_sha256=None):
     if source_sha256 is not None and (not isinstance(source_sha256, str) or
                                       re.fullmatch(r"[0-9a-f]{64}", source_sha256) is None):
         raise ValueError("source_sha256 must be a lowercase 64-character SHA256")
+    if any(not isinstance(key, str) or not key for key in vectors):
+        raise ValueError("numeric vector ids must be nonempty strings")
     docs, length = {}, None
     for key, vector in sorted(vectors.items()):
-        if not isinstance(key, str) or not key:
-            raise ValueError("numeric vector ids must be nonempty strings")
         values = _numeric_values(vector, length=length)
         length = len(values)
         docs[key] = values
