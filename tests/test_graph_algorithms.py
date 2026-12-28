@@ -110,6 +110,44 @@ class GraphAlgorithmsTest(unittest.TestCase):
             with self.subTest(predicates=predicates), self.assertRaises(ValueError):
                 ga.path_centralities(g, predicates=predicates)
 
+    def test_path_centralities_independent_scores_under_renaming(self):
+        from unittest.mock import patch
+
+        edges = [("a", "r", "b"), ("a", "r", "c"), ("b", "r", "d"),
+                 ("c", "r", "d"), ("c", "r", "c"), ("a", "s", "d"), ("z", "s", "a")]
+        # Filtered diamond and isolate: two equal shortest paths, a self-loop,
+        # and excluded shortcut/connection. Values are independent of the solver.
+        expected = {
+            "out": ((9/16, 1/4, 1/4, 0, 0), (2.5, 1, 1, 0, 0), (0, .5, .5, 0, 0)),
+            "in": ((0, 1/4, 1/4, 9/16, 0), (0, 1, 1, 2.5, 0), (0, .5, .5, 0, 0)),
+            "both": ((9/16, 9/16, 9/16, 9/16, 0), (2.5, 2.5, 2.5, 2.5, 0),
+                     (.5, .5, .5, .5, 0)),
+        }
+        for labels in (tuple("abcdzrs"),
+                       ("起点", "甲", "乙", "終点", "孤立", "依存", "除外")):
+            names = dict(zip("abcdzrs", labels))
+            ns = [names[n] for n in "abcdz"]
+            es = [(names[s], names[p], names[t]) for s, p, t in edges]
+            for reverse in (False, True):
+                g = graph(ns[::-1] if reverse else ns, es[::-1] if reverse else es)
+                before = (list(g.nodes), list(g.edges))
+                for direction, scores in expected.items():
+                    for selected in (True, False):
+                        predicates = (names["r"],) if selected else ()
+                        with self.subTest(labels=labels, reverse=reverse, direction=direction,
+                                          predicates=predicates):
+                            with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+                                  patch.object(ga, "_unweighted", wraps=ga._unweighted) as search):
+                                actual = ga.path_centralities(g, predicates=predicates,
+                                                              direction=direction)
+                                self.assertEqual(projection.call_count, 1)
+                                self.assertEqual(search.call_count, len(ns))
+                            want = {measure: dict(zip(ns, values if selected else (0,) * 5))
+                                    for measure, values in zip(
+                                        ("closeness", "harmonic", "betweenness"), scores)}
+                            self.assertEqual(actual, want)
+                self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
     def test_longest_selected_shortest_path_matches_nested_public_calls(self):
         import random
 
