@@ -77,10 +77,11 @@ class CommunityTests(unittest.TestCase):
     def test_similarity_cardinality_under_coordinated_renaming(self):
         for labels in ("abc", "甲乙丙"):
             left, right = labels + "-L", labels + "-R"
-            subsets = [set(row) for size in range(4)
+            subsets = [row for size in range(4)
                        for row in combinations(labels, size)]
-            for direction, a, b in product(("out", "in", "both"), subsets, subsets):
-                with self.subTest(labels=labels, direction=direction, a=a, b=b):
+            for direction, a_ids, b_ids in product(("out", "in", "both"), subsets, subsets):
+                with self.subTest(labels=labels, direction=direction, a=a_ids, b=b_ids):
+                    a, b = set(a_ids), set(b_ids)
                     declared = [left, right, *labels]
                     if labels == "甲乙丙":
                         declared.reverse()
