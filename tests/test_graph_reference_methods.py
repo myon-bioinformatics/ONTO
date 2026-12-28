@@ -988,6 +988,70 @@ class GraphAnalysisCoverageTests(unittest.TestCase):
             ga.fast_random_projection(g, 0)
 
 
+    def test_fastrp_shared_neighbor_order_against_seeded_oracle(self):
+        from itertools import product
+
+        for prefix, reverse in product(("", "節点"), (False, True)):
+            nodes = [prefix + n for n in "abcdz"]
+            edges = [(prefix + u, p, prefix + v) for u, p, v in (
+                ("a", "r", "b"), ("a", "r", "c"), ("b", "r", "a"),
+                ("b", "r", "b"), ("c", "r", "d"), ("d", "r", "a"),
+                ("a", "other", "b"), ("c", "other", "a"),
+            )]
+            if reverse:
+                nodes.reverse()
+                edges.reverse()
+            g = Graph()
+            for n in nodes:
+                g.add(n, "Concept")
+            for edge in edges:
+                g.link(*edge)
+            before = (list(g.nodes), list(g.edges))
+            for direction, predicates, dimensions, seed, (weights, influence) in product(
+                ("out", "in", "both"), (None, ("r",), ()), (1, 16), (0, 9),
+                (((), 1.0), ((0.0, 1.0, -.5), .25)),
+            ):
+                with self.subTest(prefix=prefix, reverse=reverse, direction=direction,
+                                  predicates=predicates, dimensions=dimensions,
+                                  seed=seed, weights=weights):
+                    # Derive the projection independently from selected edge triples.
+                    neighbors = {n: set() for n in nodes}
+                    for u, p, v in edges:
+                        if predicates is not None and p not in predicates:
+                            continue
+                        if direction in ("out", "both"):
+                            neighbors[u].add(v)
+                        if direction in ("in", "both"):
+                            neighbors[v].add(u)
+                    rng = random.Random(seed)
+                    rows = {n: [1.0 if (v := rng.randrange(6)) == 0
+                                else -1.0 if v == 1 else 0.0
+                                for _ in range(dimensions)] for n in sorted(nodes)}
+                    expected = {n: [0.0] * dimensions for n in nodes}
+
+                    def accumulate(weight):
+                        if weight:
+                            for n, row in rows.items():
+                                norm = math.hypot(*row)
+                                if norm:
+                                    expected[n] = [a + weight * (b / norm)
+                                                   for a, b in zip(expected[n], row)]
+
+                    accumulate(influence)
+                    for weight in weights:
+                        rows = {n: [math.fsum(col) / len(neighbors[n])
+                                    for col in zip(*(rows[v] for v in sorted(neighbors[n])))]
+                                if neighbors[n] else [0.0] * dimensions for n in nodes}
+                        accumulate(weight)
+                    actual = ga.fast_random_projection(
+                        g, dimensions, predicates=predicates, direction=direction,
+                        iteration_weights=weights, self_influence=influence, seed=seed)
+                    self.assertEqual(list(actual), nodes)
+                    self.assertEqual({n: [v.hex() for v in row] for n, row in actual.items()},
+                                     {n: [v.hex() for v in row] for n, row in expected.items()})
+                    self.assertEqual((list(g.nodes), list(g.edges)), before)
+
+
 class OccurrenceOwnershipTests(unittest.TestCase):
     def test_no_old_occurrence_exports(self):
         for name in ("edge_articulation_points", "edge_collapse_reciprocal",
