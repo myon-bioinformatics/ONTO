@@ -848,6 +848,15 @@ class GraphAlgorithmsTest(unittest.TestCase):
                             actual = ga.triangle_count(g, predicates=selected)
                             self.assertEqual(actual, expected)
                             self.assertEqual(list(actual["per_node"]), order)
+                            # Reuse the independent projection and triple oracle.
+                            singleton = dict.fromkeys(order, 1)
+                            degrees = {node: sum(node in pair for pair in projected)
+                                       for node in order}
+                            for k, expected_counts in ((1, singleton), (2, degrees), (3, counts)):
+                                clique = ga.clique_count(g, k, predicates=selected)
+                                self.assertEqual(clique, {"per_node": expected_counts,
+                                                          "total": sum(expected_counts.values()) // k})
+                                self.assertEqual(list(clique["per_node"]), order)
                             clustering = ga.clustering_coefficient(g, predicates=selected)
                             self.assertEqual(list(clustering), order)
                             for node in nodes:
@@ -855,6 +864,21 @@ class GraphAlgorithmsTest(unittest.TestCase):
                                 coefficient = 2 * counts[node] / (degree * (degree - 1)) if degree > 1 else 0.0
                                 self.assertEqual(clustering[node], coefficient)
                             self.assertEqual((list(g.nodes), list(g.edges)), before)
+
+    def test_small_clique_count_boundaries(self):
+        for n in range(3):
+            nodes = list("abc"[:n])
+            g = graph(nodes, [(a, "r", b) for a, b in combinations(nodes, 2)])
+            for k in range(1, 5):
+                expected = dict.fromkeys(nodes, math.comb(n - 1, k - 1) if n >= k else 0)
+                self.assertEqual(ga.clique_count(g, k),
+                                 {"per_node": expected, "total": math.comb(n, k)})
+        for k in (0, -1, True, 2.0):
+            with self.assertRaises(ValueError):
+                ga.clique_count(graph("a", []), k)
+        complete = graph("abcd", [(a, "r", b) for a, b in combinations("abcd", 2)])
+        self.assertEqual(ga.clique_count(complete, 4),
+                         {"per_node": dict.fromkeys("abcd", 1), "total": 1})
 
     def test_similarity_links_triangles_core_and_coloring(self):
         g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "a"),
