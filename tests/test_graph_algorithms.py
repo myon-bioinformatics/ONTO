@@ -818,6 +818,44 @@ class GraphAlgorithmsTest(unittest.TestCase):
         self.assertEqual(ga.centrality_ranking(scores, limit=100), ga.centrality_ranking(scores))
         self.assertEqual(ga.centrality_ranking({}, limit=1), [])
 
+    def test_triangle_counts_shared_intersections_under_renaming(self):
+        # Independently count triples, not neighbor intersections. A second
+        # predicate, reciprocal edges and loops exercise the simple projection.
+        for names in ("abcd", "甲乙丙丁"):
+            nodes = list(names)
+            pairs = list(combinations(nodes, 2))
+            for mask in range(1 << len(pairs)):
+                edges = [(b, "r" if mask & (1 << i) else "q", a)
+                         for i, (a, b) in enumerate(pairs)]
+                edges += [(a, "q", b) for i, (a, b) in enumerate(pairs)
+                          if mask & (1 << i) and i % 2 == 0]
+                edges += [(nodes[0], "r", nodes[0])]
+                for order in (nodes, nodes[::-1]):
+                    g = graph(order, edges if order == nodes else edges[::-1])
+                    before = (list(g.nodes), list(g.edges))
+                    for selected in (None, ("r",), ("q",)):
+                        with self.subTest(names=names, mask=mask,
+                                          reversed=order != nodes, selected=selected):
+                            projected = {frozenset((a, b)) for a, p, b in edges
+                                         if a != b and (selected is None or p in selected)}
+                            counts = dict.fromkeys(order, 0)
+                            for a, b, c in combinations(nodes, 3):
+                                if all(frozenset(pair) in projected
+                                       for pair in ((a, b), (a, c), (b, c))):
+                                    for node in (a, b, c):
+                                        counts[node] += 1
+                            expected = {"per_node": counts, "total": sum(counts.values()) // 3}
+                            actual = ga.triangle_count(g, predicates=selected)
+                            self.assertEqual(actual, expected)
+                            self.assertEqual(list(actual["per_node"]), order)
+                            clustering = ga.clustering_coefficient(g, predicates=selected)
+                            self.assertEqual(list(clustering), order)
+                            for node in nodes:
+                                degree = sum(node in pair for pair in projected)
+                                coefficient = 2 * counts[node] / (degree * (degree - 1)) if degree > 1 else 0.0
+                                self.assertEqual(clustering[node], coefficient)
+                            self.assertEqual((list(g.nodes), list(g.edges)), before)
+
     def test_similarity_links_triangles_core_and_coloring(self):
         g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "a"),
                            ("c", "r", "d"), ("b", "other", "a")])

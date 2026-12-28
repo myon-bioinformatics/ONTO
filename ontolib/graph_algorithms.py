@@ -1334,9 +1334,23 @@ def link_scores(graph, left, right, *, predicates=None):
 
 
 def _triangle_counts(adj):
-    return {node: sum(len(neighbors.keys() & adj[other].keys())
-                      for other in neighbors) // 2
-            for node, neighbors in adj.items()}
+    # The simple projection is symmetric: each undirected edge needs only
+    # one intersection, whose count contributes to both endpoints.
+    counts = dict.fromkeys(adj, 0)
+    seen = set()
+    for node, neighbors in adj.items():
+        seen.add(node)
+        if len(neighbors) < 2:
+            continue
+        keys = neighbors.keys()
+        count = 0
+        for other in neighbors:
+            if other not in seen and len(adj[other]) > 1:
+                common = len(keys & adj[other].keys())
+                count += common
+                counts[other] += common
+        counts[node] += count
+    return {node: count // 2 for node, count in counts.items()}
 
 
 def triangle_count(graph, *, predicates=None):
