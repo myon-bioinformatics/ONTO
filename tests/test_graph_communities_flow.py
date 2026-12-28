@@ -1,6 +1,7 @@
 """Community detection, filtered similarity and minimum-cost flow regressions."""
 from __future__ import annotations
 
+import math
 import unittest
 from itertools import combinations, product
 
@@ -71,6 +72,41 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(before, g.edges)
         with self.assertRaises(ValueError):
             ga.filtered_node_similarity(g, ["a"], ["unknown"])
+
+
+    def test_similarity_cardinality_under_coordinated_renaming(self):
+        for labels in ("abc", "甲乙丙"):
+            left, right = labels + "-L", labels + "-R"
+            subsets = [row for size in range(4)
+                       for row in combinations(labels, size)]
+            for direction, a_ids, b_ids in product(("out", "in", "both"), subsets, subsets):
+                with self.subTest(labels=labels, direction=direction, a=a_ids, b=b_ids):
+                    a, b = set(a_ids), set(b_ids)
+                    declared = [left, right, *labels]
+                    if labels == "甲乙丙":
+                        declared.reverse()
+                    edges = [(left, n) for n in labels if n in a]
+                    edges += [(right, n) for n in labels if n in b]
+                    if direction == "in":
+                        edges = [(t, s) for s, t in edges]
+                    g = graph(declared, edges)
+                    g.link(left, "ignored", right)
+                    before = list(g.edges)
+                    common = len(a & b)
+                    expected = {
+                        "jaccard": common / len(a | b) if a or b else None,
+                        "overlap": common / min(len(a), len(b)) if a and b else None,
+                        "cosine": common / math.sqrt(len(a) * len(b)) if a and b else None,
+                    }
+                    self.assertEqual(ga.node_similarity(g, left, right, predicates=("r",),
+                                                        direction=direction), expected)
+                    for metric, score in expected.items():
+                        result = ga.filtered_node_similarity(
+                            g, [left], [right, left, right], predicates=("r",),
+                            direction=direction, metric=metric, k=1)
+                        self.assertEqual(result, {left: [] if score is None else
+                                                 [{"node": right, "score": score}]})
+                    self.assertEqual(g.edges, before)
 
 
 class MinimumCostFlowTests(unittest.TestCase):

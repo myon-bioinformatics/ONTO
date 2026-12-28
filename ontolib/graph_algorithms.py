@@ -1303,7 +1303,8 @@ def node_similarity(graph, left, right, *, predicates=None, direction="out"):
 
 def _node_similarity(adj, left, right):
     a, b = adj[left].keys(), adj[right].keys()
-    common, union = len(a & b), len(a | b)
+    common = len(a & b)
+    union = len(a) + len(b) - common
     return {
         "jaccard": common / union if union else None,
         "overlap": common / min(len(a), len(b)) if a and b else None,
