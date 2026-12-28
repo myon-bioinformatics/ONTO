@@ -365,6 +365,54 @@ class InfluenceAndMatchingTests(unittest.TestCase):
             baseline, candidate(wrong_type=True), match_types=False), names)
         self.assertEqual((baseline.nodes, baseline.edges), before)
 
+    def test_joint_predicate_alignment_after_renaming(self):
+        # Each relation alone is isomorphic, and all per-node labelled
+        # in/out degrees agree. A joint bijection must preserve both.
+        def candidate(names, offset, reverse=False):
+            result = graph(names[::-1] if reverse else names, [])
+            edges = [(node, rel, names[(i + shift) % 6])
+                     for i, node in enumerate(names)
+                     for rel, shift in (("imports", 1), ("observes", offset))]
+            for edge in reversed(edges) if reverse else edges:
+                result.link(*edge)
+            return result
+
+        baseline = candidate("abcdef", 2)
+        before = (list(baseline.nodes), list(baseline.edges))
+        for names in ("uvwxyz", ("甲", "乙", "丙", "丁", "戊", "己")):
+            for reverse in (False, True):
+                for offset in (2, 4):
+                    target = candidate(names, offset, reverse)
+                    target_before = (list(target.nodes), list(target.edges))
+                    for predicates in (None, ("imports",), ("observes",), ()):
+                        # imports forces a rotation, which cannot change +2
+                        # into +4. observes alone allows reversing the cycle.
+                        expected = offset == 2 or predicates is not None
+                        for mode in ("full", "induced", "noninduced"):
+                            with self.subTest(names=names, reverse=reverse, offset=offset,
+                                              predicates=predicates, mode=mode):
+                                if mode == "full":
+                                    mapping = ga.graph_isomorphism(
+                                        baseline, target, predicates=predicates)
+                                else:
+                                    mapping = ga.subgraph_isomorphism(
+                                        baseline, target, predicates=predicates,
+                                        induced=mode == "induced")
+                                if not expected:
+                                    self.assertIsNone(mapping)
+                                    continue
+                                self.assertIsNotNone(mapping)
+                                self.assertEqual(set(mapping), set(baseline.nodes))
+                                self.assertEqual(set(mapping.values()), set(target.nodes))
+                                self.assertEqual(
+                                    {(mapping[s], rel, mapping[t])
+                                     for s, rel, t in baseline.edges
+                                     if predicates is None or rel in predicates},
+                                    {edge for edge in target.edges
+                                     if predicates is None or edge[1] in predicates})
+                    self.assertEqual((list(target.nodes), list(target.edges)), target_before)
+        self.assertEqual((list(baseline.nodes), list(baseline.edges)), before)
+
     def test_match_backtrack_and_budget(self):
         p = graph("abc", [("a", "b"), ("b", "c")])
         t = graph("wxyz", [("w", "x"), ("x", "w"), ("y", "x"), ("x", "z")])
