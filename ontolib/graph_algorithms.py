@@ -3741,40 +3741,49 @@ def neighbors(vectors, *, k=5, floor=0.0):
     return table
 
 
-def weighted_rms(a, b, *, weights, scales, active=None):
-    """Distance in original units; unlike cosine, proportional quantities differ."""
+def _numeric_distance_parameters(length, weights, scales, active):
     from .knowledgegraph import _numeric_values
-    a = _numeric_values(a)
-    b = _numeric_values(b, length=len(a))
-    if len(weights) != len(a) or len(scales) != len(a):
+    if len(weights) != length or len(scales) != length:
         raise ValueError("weights and scales must match numeric dimensions")
-    w = _numeric_values(weights, length=len(a))
-    s = _numeric_values(scales, length=len(a))
+    w = _numeric_values(weights, length=length)
+    s = _numeric_values(scales, length=length)
     if any(v < 0 for v in w) or any(v <= 0 for v in s):
         raise ValueError("weights must be nonnegative and scales positive")
     if active is None:
-        active = tuple(range(len(a)))
+        active = tuple(range(length))
     active = tuple(active)
     if not active or len(set(active)) != len(active) or any(
-        isinstance(i, bool) or not isinstance(i, int) or i not in range(len(a)) for i in active
+        isinstance(i, bool) or not isinstance(i, int) or i not in range(length) for i in active
     ):
         raise ValueError("active dimensions must be unique valid integer indices")
     total = math.fsum(w[i] for i in active)
     if total <= 0:
         raise ValueError("at least one active weight must be positive")
-    # Zero-weight coordinates do not contribute, even if their difference would overflow.
+    return w, s, tuple(i for i in active if w[i] > 0), total
+
+
+def _weighted_rms_values(a, b, w, s, active, total):
+    # Only positive-weight coordinates contribute; retain their original order.
     score = math.sqrt(math.fsum(w[i] * ((a[i] - b[i]) / s[i]) ** 2
-                                for i in active if w[i] > 0) / total)
+                                for i in active) / total)
     if not math.isfinite(score):
         raise ValueError("nonfinite numeric distance")
     return score
+
+
+def weighted_rms(a, b, *, weights, scales, active=None):
+    """Distance in original units; unlike cosine, proportional quantities differ."""
+    from .knowledgegraph import _numeric_values
+    a = _numeric_values(a)
+    b = _numeric_values(b, length=len(a))
+    return _weighted_rms_values(a, b, *_numeric_distance_parameters(len(a), weights, scales, active))
 
 
 def numeric_search(index, query, *, k=5, weights=None, scales=None, active=None,
                    exclude=(), expected_source_sha256=None):
     """Exact nearest numeric vectors; increasing RMS distance, stable id ties.
 
-    The active dimensions iterable is consumed once per search.
+    Distance parameters are validated once per search, including empty results.
     """
     from .knowledgegraph import _numeric_values
     if not isinstance(index, dict) or index.get("schema") != "kg-numeric-vectors/1":
@@ -3788,9 +3797,8 @@ def numeric_search(index, query, *, k=5, weights=None, scales=None, active=None,
     weights = [1.0] * dimensions if weights is None else weights
     scales = [1.0] * dimensions if scales is None else scales
     excluded = set(exclude)
-    # Reuse one dimension selection for every candidate, including one-shot iterators.
-    if active is not None:
-        active = tuple(active)
-    scored = ((weighted_rms(query, vector, weights=weights, scales=scales, active=active), key)
+    # Validate once, even when every candidate is excluded.
+    params = _numeric_distance_parameters(dimensions, weights, scales, active)
+    scored = ((_weighted_rms_values(query, _numeric_values(vector, length=dimensions), *params), key)
               for key, vector in index["docs"].items() if key not in excluded)
     return [(key, score) for score, key in heapq.nsmallest(k, scored)]

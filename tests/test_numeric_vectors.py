@@ -112,6 +112,37 @@ class NumericTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "active dimensions"):
                     ga.numeric_search(self.index, [100, 10, 2, 10], active=factory(axes))
 
+    def test_search_rejects_invalid_parameters_even_without_candidates(self):
+        for prefix, reverse, factory, kind in product(
+            ("", "節点"), (False, True), (list, tuple, iter), range(10),
+        ):
+            with self.subTest(prefix=prefix, reverse=reverse, factory=factory.__name__, kind=kind):
+                docs = {prefix + "a": [2, 4], prefix + "b": [3, 6]}
+                index = kg.numeric_index(docs, source_sha256=self.sha)
+                if reverse:
+                    index["docs"] = dict(reversed(list(index["docs"].items())))
+                before = json.dumps(index)
+                params = (
+                    {"active": factory(())}, {"active": factory((0, 0))},
+                    {"active": factory((2,))}, {"active": factory((True,))},
+                    {"weights": [0, 0]}, {"weights": [-1, 1]}, {"weights": [1]},
+                    {"scales": [0, 1]}, {"scales": [1, float("inf")]},
+                    {"weights": [True, 1]},
+                )[kind]
+                with self.assertRaises(ValueError):
+                    ga.numeric_search(index, [1, 2], exclude=tuple(docs), **params)
+                self.assertEqual(json.dumps(index), before)
+
+    def test_prepared_distance_preserves_candidate_validation(self):
+        for invalid in ([1], [1, True], [1, float("nan")], [1, float("inf")]):
+            with self.subTest(invalid=invalid):
+                index = kg.numeric_index({"a": [1, 2], "b": [2, 4]})
+                index["docs"]["b"] = invalid
+                with self.assertRaises(ValueError):
+                    ga.numeric_search(index, [1, 2], weights=[1, 0])
+                self.assertEqual(ga.numeric_search(index, [1, 2], exclude=("b",),
+                                                  weights=[1, 0]), [("a", 0.0)])
+
     def test_invalid_values_never_become_zero(self):
         for invalid in (None, float("nan"), float("inf"), True):
             with self.subTest(value=invalid), self.assertRaises(ValueError):
