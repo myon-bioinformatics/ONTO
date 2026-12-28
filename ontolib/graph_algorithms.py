@@ -3762,7 +3762,9 @@ def weighted_rms(a, b, *, weights, scales, active=None):
     total = math.fsum(w[i] for i in active)
     if total <= 0:
         raise ValueError("at least one active weight must be positive")
-    score = math.sqrt(math.fsum(w[i] * ((a[i] - b[i]) / s[i]) ** 2 for i in active) / total)
+    # Zero-weight coordinates do not contribute, even if their difference would overflow.
+    score = math.sqrt(math.fsum(w[i] * ((a[i] - b[i]) / s[i]) ** 2
+                                for i in active if w[i] > 0) / total)
     if not math.isfinite(score):
         raise ValueError("nonfinite numeric distance")
     return score
