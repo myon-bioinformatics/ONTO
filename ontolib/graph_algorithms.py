@@ -3770,7 +3770,10 @@ def weighted_rms(a, b, *, weights, scales, active=None):
 
 def numeric_search(index, query, *, k=5, weights=None, scales=None, active=None,
                    exclude=(), expected_source_sha256=None):
-    """Exact nearest numeric vectors; increasing RMS distance, stable id ties."""
+    """Exact nearest numeric vectors; increasing RMS distance, stable id ties.
+
+    The active dimensions iterable is consumed once per search.
+    """
     from .knowledgegraph import _numeric_values
     if not isinstance(index, dict) or index.get("schema") != "kg-numeric-vectors/1":
         raise ValueError("unsupported numeric vector index schema")
@@ -3783,6 +3786,9 @@ def numeric_search(index, query, *, k=5, weights=None, scales=None, active=None,
     weights = [1.0] * dimensions if weights is None else weights
     scales = [1.0] * dimensions if scales is None else scales
     excluded = set(exclude)
+    # Reuse one dimension selection for every candidate, including one-shot iterators.
+    if active is not None:
+        active = tuple(active)
     scored = ((weighted_rms(query, vector, weights=weights, scales=scales, active=active), key)
               for key, vector in index["docs"].items() if key not in excluded)
     return [(key, score) for score, key in heapq.nsmallest(k, scored)]
