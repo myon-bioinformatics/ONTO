@@ -1017,7 +1017,9 @@ def transitive_closure(graph, predicate):
             incoming[t].add(s)
     result = []
     for node in adj:
-        reached = set(graph.traverse(node, (predicate,)))
+        if not adj[node]:
+            continue
+        reached = set(_breadth_first(adj, node)[0])
         if node in incoming[node] or reached & incoming[node]:
             reached.add(node)
         result.extend((node, other) for other in adj if other in reached)
