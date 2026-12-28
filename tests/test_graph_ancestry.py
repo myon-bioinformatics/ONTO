@@ -53,6 +53,38 @@ class AncestryTest(unittest.TestCase):
         self.assertEqual(ga.common_ancestors(other, ["x", "y"], predicate="parent",
                                            parent_direction="in")["lowest_common_ancestors"], ["a"])
 
+    def test_long_shared_ancestry_preserves_order_under_renaming(self):
+        size = 128
+        for prefix in ("node-", "節点"):
+            chain = [f"{prefix}{i}" for i in range(size)]
+            left, right, isolated = (prefix + suffix for suffix in ("L", "R", "I"))
+            edges = list(zip(chain[1:], chain)) + [(left, chain[-1]), (right, chain[-1])]
+            for reverse in (False, True):
+                declared = chain + [left, right, isolated]
+                if reverse:
+                    declared.reverse()
+                for direction in ("out", "in"):
+                    with self.subTest(prefix=prefix, reverse=reverse, direction=direction):
+                        selected = edges if direction == "out" else [(b, a) for a, b in edges]
+                        g = graph(declared, reversed(selected) if reverse else selected)
+                        g.link(left, "unselected", isolated)
+                        before = list(g.edges)
+                        result = ga.common_ancestors(g, [left, right], predicate="parent",
+                                                     parent_direction=direction)
+                        expected_common = chain[::-1] if reverse else chain
+                        self.assertEqual(result["common_ancestors"], expected_common)
+                        self.assertEqual(result["lowest_common_ancestors"], [chain[-1]])
+                        self.assertEqual(result["max_depth"], size + 1)
+                        self.assertEqual(result["depth"], {
+                            **{node: i + 1 for i, node in enumerate(chain)},
+                            left: size + 1, right: size + 1, isolated: 1,
+                        })
+                        for leaf in (left, right):
+                            self.assertEqual(result["ancestor_distances"][leaf], {
+                                **{node: size - i for i, node in enumerate(chain)}, leaf: 0,
+                            })
+                        self.assertEqual(g.edges, before)
+
     def test_invalid_and_unrelated_cycle(self):
         g = graph("abc", [("a", "b")])
         for nodes in ([], "a", ["missing"]):
