@@ -59,6 +59,54 @@ class CommunityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ga.simrank(g, decay=1)
 
+    def test_filtered_similarity_bounded_top_k_keeps_target_order(self):
+        for prefix in ("node-", "節点-"):
+            source, empty, x, y, z = (prefix + n for n in ("s", "empty", "x", "y", "z"))
+            candidates = [prefix + str(i) for i in range(16)]
+            nodes = [source, empty, x, y, z, *candidates]
+            edges = [(source, x), (source, y)]
+            for i, node in enumerate(candidates):
+                # Equal scores across several candidates; include disjoint and empty.
+                for neighbor in ((x, y), (x, z), (z,), ())[i % 4]:
+                    edges.append((node, neighbor))
+            for reverse in (False, True):
+                order = nodes[::-1] if reverse else nodes
+                g = graph(order, edges[::-1] if reverse else edges)
+                g.link(candidates[-1], "other", x)
+                before = (list(g.nodes), list(g.edges))
+                sources = [source, empty, source]
+                targets = [source, empty, *candidates, candidates[0]]
+                if reverse:
+                    targets.reverse()
+                for direction in ("out", "in", "both"):
+                    for metric in ("jaccard", "overlap", "cosine"):
+                        # Use the existing pair API as a reference, independently
+                        # of the bounded selection. Compute once for all k/floors.
+                        pairs = {
+                            s: [{"node": t, "score": ga.node_similarity(
+                                g, s, t, predicates=("r",), direction=direction)[metric]}
+                                for t in dict.fromkeys(targets) if s != t]
+                            for s in dict.fromkeys(sources)
+                        }
+                        for floor in (0.0, 0.5, 1.0):
+                            for k in (1, 2, 8, 40):
+                                with self.subTest(prefix=prefix, reverse=reverse,
+                                                  direction=direction, metric=metric,
+                                                  floor=floor, k=k):
+                                    expected = {
+                                        s: sorted((row for row in rows
+                                                   if row["score"] is not None
+                                                   and row["score"] >= floor),
+                                                  key=lambda row: -row["score"])[:k]
+                                        for s, rows in pairs.items()
+                                    }
+                                    actual = ga.filtered_node_similarity(
+                                        g, sources, targets, predicates=("r",),
+                                        direction=direction, metric=metric, k=k, floor=floor)
+                                    self.assertEqual(list(actual), list(expected))
+                                    self.assertEqual(actual, expected)
+                self.assertEqual((list(g.nodes), list(g.edges)), before)
+
     def test_filtered_similarity_reuses_pairwise_scores(self):
         g = graph("abcxyzq", [("a", "x"), ("a", "y"), ("b", "x"),
                               ("b", "y"), ("c", "x"), ("c", "z")])

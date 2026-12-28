@@ -2071,14 +2071,15 @@ def filtered_node_similarity(graph, sources, targets, *, predicates=None,
         _require_node(adj, node)
     result = {}
     for s in sources:
-        matches = []
-        for t in targets:
-            if s == t:
-                continue
-            score = _node_similarity(adj, s, t)[metric]
-            if score is not None and score >= floor:
-                matches.append({"node": t, "score": score})
-        result[s] = sorted(matches, key=lambda row: -row["score"])[:k]
+        scores = ((t, _node_similarity(adj, s, t)[metric]) for t in targets if s != t)
+        matches = ({"node": t, "score": score} for t, score in scores
+                   if score is not None and score >= floor)
+        # For small k, retain only the best k matches; nlargest is stable on ties.
+        # Keep the full sort for broad requests where heap maintenance costs more.
+        if k * 8 <= len(targets):
+            result[s] = heapq.nlargest(k, matches, key=lambda row: row["score"])
+        else:
+            result[s] = sorted(matches, key=lambda row: -row["score"])[:k]
     return result
 
 
