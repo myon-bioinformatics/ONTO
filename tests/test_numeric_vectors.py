@@ -174,6 +174,45 @@ class NumericTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ga.numeric_search(self.index, [100, 10, None, 10])
 
+    def test_invalid_numeric_ids_before_sorting(self):
+        for prefix, reverse, invalid in product(
+            ("a", "節点"), (False, True), (1, None, (), False, 1.5, ""),
+        ):
+            with self.subTest(prefix=prefix, reverse=reverse, invalid=invalid):
+                pairs = [(prefix, [1, 2]), (invalid, [3, 4])]
+                docs = dict(reversed(pairs) if reverse else pairs)
+                before = list(docs.items())
+                with self.assertRaisesRegex(ValueError, "ids must be nonempty strings"):
+                    kg.numeric_index(docs)
+                self.assertEqual(list(docs.items()), before)
+
+    def test_unrepresentable_numeric_values_use_existing_diagnostic(self):
+        for prefix, reverse, extreme, axis, factory in product(
+            ("a", "節点"), (False, True), (10**400, -10**400),
+            (0, 1), (list, tuple),
+        ):
+            with self.subTest(prefix=prefix, reverse=reverse, extreme=extreme,
+                              axis=axis, factory=factory.__name__):
+                query = [1, 2]
+                query[axis] = extreme
+                query = factory(query)
+                pairs = [(prefix + "a", factory([1, 2])),
+                         (prefix + "b", factory([3, 4]))]
+                docs = dict(reversed(pairs) if reverse else pairs)
+                index = kg.numeric_index(docs, source_sha256=self.sha)
+                before = json.dumps(index)
+                invalid_docs = dict(docs)
+                invalid_docs[prefix + "a"] = query
+                for call in (
+                    lambda: kg.numeric_index(invalid_docs),
+                    lambda: ga.numeric_search(index, query),
+                    lambda: ga.weighted_rms(query, [1, 2], weights=[1, 1], scales=[1, 1]),
+                ):
+                    with self.assertRaisesRegex(ValueError, "finite numbers only"):
+                        call()
+                self.assertEqual(json.dumps(index), before)
+                self.assertEqual(list(docs.items()), list(reversed(pairs) if reverse else pairs))
+
     def test_invalid_parameters_rejected(self):
         for weights, scales in (([0, 0, 0, 0], [1] * 4), ([-1, 1, 1, 1], [1] * 4),
                                 ([1] * 4, [1, 0, 1, 1]), ([1, 1], [1] * 4)):
