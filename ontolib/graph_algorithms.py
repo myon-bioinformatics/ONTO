@@ -1132,12 +1132,13 @@ def common_ancestors(graph, nodes, *, predicate, parent_direction="out"):
     # The common set is upward closed: a non-lowest common ancestor must
     # have at least one immediate common child.
     above = {p for node in common for p in parents[node]}
+    lowest = common - above
     return {
         "nodes": requested,
         "predicate": predicate,
         "parent_direction": parent_direction,
         "common_ancestors": [node for node in parents if node in common],
-        "lowest_common_ancestors": [node for node in parents if node in common - above],
+        "lowest_common_ancestors": [node for node in parents if node in lowest],
         "ancestor_distances": {node: {a: row[a] for a in parents if a in row}
                                for node, row in distances.items()},
         "depth": {node: depths[node] for node in parents},
