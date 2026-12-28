@@ -317,6 +317,211 @@ class GraphAlgorithmsTest(unittest.TestCase):
                 errors.append(str(cm.exception))
             self.assertEqual(*errors)
 
+    def test_a_star_trace_exact_events_and_early_goal(self):
+        import json
+        from unittest.mock import patch
+
+        edges = [("S", "heavy", "A"), ("S", "light", "A"),
+                 ("S", "r", "B"), ("B", "r", "A"), ("B", "r", "G"),
+                 ("A", "r", "G"), ("G", "r", "Z")]
+        g = graph("SABGZQ", edges)
+        weights = dict(zip(edges, [9, 4, 1, 1, 6, 5, 0]))
+        heuristic = dict(zip("SABGZQ", [2, 1, 2, 0, 0, 0]))
+        opts = dict(weights=weights, heuristic=heuristic)
+        before = (list(g.nodes), list(g.edges), dict(weights), dict(heuristic))
+        with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+              patch.object(ga, "_a_star", wraps=ga._a_star) as search):
+            trace = ga.a_star_trace(g, "S", "G", **opts)
+            self.assertEqual(projection.call_count, 1)
+            self.assertEqual(search.call_count, 1)
+            self.assertEqual(trace["result"], ga.a_star(g, "S", "G", **opts))
+            self.assertEqual(search.call_count, 2)
+            self.assertNotIn("events", search.call_args.kwargs)
+        self.assertEqual(trace["nodes"], list("SABGZQ"))
+        self.assertEqual(trace["heuristic"], heuristic)
+        self.assertEqual(trace["edges"], [
+            {"source": a, "target": b, "weight": w}
+            for a, b, w in [("S", "A", 4), ("S", "B", 1), ("A", "G", 5),
+                            ("B", "A", 1), ("B", "G", 6), ("G", "Z", 0)]])
+        self.assertEqual([(e["kind"], e["node"], e["cost"], e["priority"])
+                          for e in trace["events"] if e["kind"] != "relax"],
+                         [("settle", "S", 0, 2), ("settle", "B", 1, 3),
+                          ("settle", "A", 2, 3), ("stale", "A", 4, 5),
+                          ("settle", "G", 7, 7)])
+        self.assertEqual([(e["source"], e["target"], e["candidate"],
+                           e["previous"], e["improved"])
+                          for e in trace["events"] if e["kind"] == "relax"],
+                         [("S", "A", 4, None, True), ("S", "B", 1, None, True),
+                          ("B", "A", 2, 4, True), ("B", "G", 7, None, True),
+                          ("A", "G", 7, 7, False)])
+        self.assertEqual(trace["result"], {"path": ["S", "B", "G"], "distance": 7})
+        self.assertEqual(json.loads(json.dumps(trace, allow_nan=False)), trace)
+        self.assertEqual(before, (list(g.nodes), list(g.edges), weights, heuristic))
+
+    def test_a_star_trace_replay_and_validation(self):
+        import random
+
+        rng = random.Random(168)
+        for _ in range(12):
+            nodes = list("abcdef")
+            edges = [(a, p, b) for a in nodes for b in nodes for p in ("r", "s")
+                     if rng.random() < .14]
+            rng.shuffle(edges)
+            g = graph(nodes, edges)
+            weights = {edge: rng.randrange(5) for edge in edges}
+            for direction in ("out", "in", "both"):
+                for predicates in (None, ("r",), ("s",)):
+                    for goal in ("a", "c", "f"):
+                        opts = dict(direction=direction, predicates=predicates, weights=weights,
+                                    heuristic=dict.fromkeys(nodes, 0))
+                        with self.subTest(direction=direction, predicates=predicates, goal=goal):
+                            trace = ga.a_star_trace(g, "a", goal, **opts)
+                            dist, parent = dict.fromkeys(nodes), dict.fromkeys(nodes)
+                            dist["a"] = 0.0
+                            projected = {(e["source"], e["target"]): e["weight"]
+                                         for e in trace["edges"]}
+                            settled = set()
+                            for event in trace["events"]:
+                                if event["kind"] == "relax":
+                                    a, b = event["source"], event["target"]
+                                    self.assertIn(a, settled)
+                                    self.assertEqual(projected[a, b], event["weight"])
+                                    self.assertEqual(event["candidate"], dist[a] + event["weight"])
+                                    self.assertEqual(event["previous"], dist[b])
+                                    improve = dist[b] is None or event["candidate"] < dist[b]
+                                    self.assertEqual(event["improved"], improve)
+                                    if improve:
+                                        dist[b], parent[b] = event["candidate"], a
+                                elif event["kind"] == "settle":
+                                    node = event["node"]
+                                    self.assertNotIn(node, settled)
+                                    self.assertEqual(event["cost"], dist[node])
+                                    self.assertEqual(event["priority"], dist[node])
+                                    settled.add(node)
+                                else:
+                                    self.assertEqual(event["kind"], "stale")
+                                    self.assertGreater(event["cost"], dist[event["node"]])
+                            path = None
+                            if goal in settled:
+                                self.assertEqual(trace["events"][-1]["node"], goal)
+                                path = [goal]
+                                while path[-1] != "a":
+                                    path.append(parent[path[-1]])
+                                path.reverse()
+                            self.assertEqual(trace["result"], {
+                                "path": path, "distance": dist[goal] if path else None})
+                            self.assertEqual(trace["result"], ga.a_star(g, "a", goal, **opts))
+                            self.assertEqual(trace["result"]["distance"], ga.dijkstra(
+                                g, "a", direction=direction, predicates=predicates,
+                                weights=weights)["distance"][goal])
+        edge = ("b", "r", "c")
+        g = graph("abc", [edge])
+        for start, goal, opts in [
+            ("missing", "c", {}), ("a", "missing", {}),
+            ("a", "c", {"direction": "invalid"}), ("a", "c", {"weights": {}}),
+            ("a", "c", {"weights": {edge: -1}}), ("a", "c", {"weights": {edge: float("inf")}}),
+            ("a", "c", {"weights": {edge: True}}),
+            ("a", "c", {"heuristic": {"a": 0, "c": 0}}),
+            ("a", "c", {"heuristic": {"a": 0, "b": 2, "c": 0}}),
+            ("a", "c", {"heuristic": {"a": 0, "b": 0, "c": 1}}),
+            ("a", "c", {"heuristic": {"a": -1, "b": 0, "c": 0}}),
+            ("a", "c", {"heuristic": {"a": 0, "b": float("nan"), "c": 0}}),
+        ]:
+            errors = []
+            for fn in (ga.a_star, ga.a_star_trace):
+                with self.assertRaises(ValueError) as cm:
+                    fn(g, start, goal, **{"heuristic": dict.fromkeys("abc", 0), **opts})
+                errors.append(str(cm.exception))
+            self.assertEqual(*errors)
+
+    def test_minimum_spanning_forest_trace_exact_events_and_validation(self):
+        import json
+        from unittest.mock import patch
+
+        edges = [("a", "heavy", "b"), ("b", "r", "a"), ("a", "r", "c"),
+                 ("b", "r", "c"), ("d", "r", "e"), ("c", "r", "c")]
+        g = graph("abcdef", edges)
+        weights = dict(zip(edges, [4, -1, 2, 2, 0, -9]))
+        before = (list(g.nodes), list(g.edges), dict(weights))
+        with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+              patch.object(ga, "_minimum_spanning_forest", wraps=ga._minimum_spanning_forest) as search):
+            trace = ga.minimum_spanning_forest_trace(g, weights=weights)
+            self.assertEqual(projection.call_count, 1)
+            self.assertEqual(search.call_count, 1)
+            self.assertEqual(trace["result"], ga.minimum_spanning_forest(g, weights=weights))
+            self.assertNotIn("events", search.call_args.kwargs)
+        self.assertEqual(trace["nodes"], list("abcdef"))
+        self.assertEqual([(e["kind"], e["source"], e["target"], e["weight"], e["components"])
+                          for e in trace["events"]],
+                         [("accept", "a", "b", -1, 5), ("accept", "d", "e", 0, 4),
+                          ("accept", "a", "c", 2, 3), ("skip", "b", "c", 2, 3)])
+        self.assertEqual(trace["edges"], [
+            {"source": a, "target": b, "weight": w}
+            for a, b, w in [("a", "b", -1), ("d", "e", 0), ("a", "c", 2), ("b", "c", 2)]])
+        self.assertEqual(trace["result"], {
+            "edges": [("a", "b", -1), ("d", "e", 0), ("a", "c", 2)], "weight": 1, "components": 3})
+        # The existing forest API exposes triples as tuples, represented as arrays in JSON.
+        decoded = json.loads(json.dumps(trace, allow_nan=False))
+        self.assertEqual(decoded["events"], trace["events"])
+        self.assertEqual(decoded["result"]["edges"], [list(e) for e in trace["result"]["edges"]])
+        self.assertEqual(before, (list(g.nodes), list(g.edges), weights))
+        for invalid in ({}, {**weights, edges[-1]: float("inf")},
+                        {**weights, edges[-1]: True}, {**weights, edges[-1]: float("nan")}):
+            errors = []
+            for fn in (ga.minimum_spanning_forest, ga.minimum_spanning_forest_trace):
+                with self.assertRaises(ValueError) as cm:
+                    fn(g, weights=invalid)
+                errors.append(str(cm.exception))
+            self.assertEqual(*errors)
+        self.assertEqual(ga.minimum_spanning_forest_trace(graph("", [])),
+                         {"nodes": [], "edges": [], "events": [],
+                          "result": {"edges": [], "weight": 0.0, "components": 0}})
+
+    def test_minimum_spanning_forest_trace_replay(self):
+        import random
+
+        rng = random.Random(168)
+        for _ in range(20):
+            nodes = list("abcdef")
+            rng.shuffle(nodes)
+            edges = [(a, p, b) for a in nodes for b in nodes for p in ("r", "s")
+                     if rng.random() < .15]
+            rng.shuffle(edges)
+            g = graph(nodes, edges)
+            weights = {edge: rng.randrange(-3, 5) for edge in edges}
+            for predicates in (None, ("r",), ("s",)):
+                trace = ga.minimum_spanning_forest_trace(g, predicates=predicates, weights=weights)
+                projected = {}
+                for a, p, b in edges:
+                    if a == b or (predicates is not None and p not in predicates):
+                        continue
+                    key = (a, b) if nodes.index(a) < nodes.index(b) else (b, a)
+                    projected[key] = min(projected.get(key, math.inf), weights[(a, p, b)])
+                actual = [(e["source"], e["target"], e["weight"]) for e in trace["events"]]
+                self.assertEqual(len(actual), len(projected))
+                self.assertEqual({(a, b): w for a, b, w in actual}, projected)
+                self.assertEqual([w for _, _, w in actual], sorted(projected.values()))
+                # Independent replay uses component sets, not the solver's union-find.
+                groups = [{node} for node in nodes]
+                accepted = []
+                for event in trace["events"]:
+                    a, b, w = event["source"], event["target"], event["weight"]
+                    left = next(group for group in groups if a in group)
+                    right = next(group for group in groups if b in group)
+                    if left is right:
+                        self.assertEqual(event["kind"], "skip")
+                    else:
+                        self.assertEqual(event["kind"], "accept")
+                        left.update(right)
+                        groups.remove(right)
+                        accepted.append((a, b, w))
+                    self.assertEqual(event["components"], len(groups))
+                self.assertEqual(trace["result"], {
+                    "edges": accepted, "weight": math.fsum(w for _, _, w in accepted),
+                    "components": len(groups)})
+                self.assertEqual(trace["result"], ga.minimum_spanning_forest(
+                    g, predicates=predicates, weights=weights))
+
     def test_closure_reduction_components(self):
         edges = [("a", "r", "b"), ("b", "r", "c"), ("a", "r", "c"),
                  ("c", "other", "a")]
