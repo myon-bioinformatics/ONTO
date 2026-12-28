@@ -41,6 +41,43 @@ class NumericTests(unittest.TestCase):
             ga.weighted_rms([100, 10, 2, 10], [100, 10, 2, 10],
                             weights=[1, 0, 0, 0], scales=[100, 10, 10, 25], active=(1, 2, 3))
 
+    def test_zero_weight_does_not_evaluate_extreme_difference(self):
+        for extreme, scale, axis, prefix, reverse, factory in product(
+            (1e308, 1e200, 1.0), (1.0, 1e-308), (0, 1),
+            ("", "節点"), (False, True), (lambda _: None, tuple, iter),
+        ):
+            with self.subTest(extreme=extreme, scale=scale, axis=axis,
+                              prefix=prefix, reverse=reverse, factory=factory.__name__):
+                def vector(x, y):
+                    return [x, y] if axis == 0 else [y, x]
+                query = vector(extreme, 2)
+                weights, scales = vector(0, 1), vector(scale, 1)
+                docs = {prefix + "a": vector(-extreme, 4), prefix + "b": vector(extreme, 7)}
+                index = kg.numeric_index(docs, source_sha256=self.sha)
+                if reverse:
+                    index["docs"] = dict(reversed(list(index["docs"].items())))
+                before = json.dumps(index)
+                self.assertEqual(ga.weighted_rms(
+                    query, docs[prefix + "a"], weights=weights, scales=scales,
+                    active=factory((1, 0))), 2.0)
+                self.assertEqual(ga.numeric_search(
+                    index, query, weights=weights, scales=scales, active=factory((1, 0)),
+                    expected_source_sha256=self.sha), [(prefix + "a", 2.0), (prefix + "b", 5.0)])
+                self.assertEqual(json.dumps(index), before)
+
+    def test_zero_weight_retains_input_validation(self):
+        for a, b, weights, scales in (
+            ([float("nan"), 2], [1, 4], [0, 1], [1, 1]),
+            ([True, 2], [1, 4], [0, 1], [1, 1]),
+            ([1, 2], [1, 4], [0, 0], [1, 1]),
+            ([1, 2], [1, 4], [0, 1], [0, 1]),
+            ([1, 2], [1, 4], [-1, 1], [1, 1]),
+            ([1e308, 2], [-1e308, 4], [1, 1], [1, 1]),
+        ):
+            with self.subTest(a=a, b=b, weights=weights, scales=scales):
+                with self.assertRaises((ValueError, OverflowError)):
+                    ga.weighted_rms(a, b, weights=weights, scales=scales)
+
     def test_active_iterable_shared_across_candidates(self):
         query = [100, 10, 2, 10]
         for prefix, reverse, axes, k, excluded, factory in product(
