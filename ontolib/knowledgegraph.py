@@ -100,18 +100,34 @@ def _numeric_values(vector, *, length=None):
         raise ValueError("numeric vectors must contain finite numbers only") from exc
 
 
+def _validate_numeric_ids(vectors):
+    if not isinstance(vectors, dict) or not vectors:
+        raise ValueError("numeric index needs a nonempty id -> vector mapping")
+    if any(not isinstance(key, str) or not key for key in vectors):
+        raise ValueError("numeric vector ids must be nonempty strings")
+
+
+def _validate_numeric_source(source_sha256):
+    if source_sha256 is not None and (not isinstance(source_sha256, str) or
+                                      re.fullmatch(r"[0-9a-f]{64}", source_sha256) is None):
+        raise ValueError("source_sha256 must be a lowercase 64-character SHA256")
+
+
+def _validate_numeric_dimensions(dimensions, *, length=None):
+    if (not isinstance(dimensions, (tuple, list)) or not dimensions
+            or (length is not None and len(dimensions) != length)
+            or any(not isinstance(item, str) or not item for item in dimensions)
+            or len(set(dimensions)) != len(dimensions)):
+        raise ValueError("dimensions must uniquely name each numeric coordinate")
+
+
 def numeric_index(vectors, *, dimensions=None, source_sha256=None):
     """JSON-serializable numeric index retaining magnitude, units and source identity.
 
     Missing/trace fields require an upstream explicit policy: no silent zeros.
     """
-    if not isinstance(vectors, dict) or not vectors:
-        raise ValueError("numeric index needs a nonempty id -> vector mapping")
-    if source_sha256 is not None and (not isinstance(source_sha256, str) or
-                                      re.fullmatch(r"[0-9a-f]{64}", source_sha256) is None):
-        raise ValueError("source_sha256 must be a lowercase 64-character SHA256")
-    if any(not isinstance(key, str) or not key for key in vectors):
-        raise ValueError("numeric vector ids must be nonempty strings")
+    _validate_numeric_ids(vectors)
+    _validate_numeric_source(source_sha256)
     docs, length = {}, None
     for key, vector in sorted(vectors.items()):
         values = _numeric_values(vector, length=length)
@@ -119,10 +135,7 @@ def numeric_index(vectors, *, dimensions=None, source_sha256=None):
         docs[key] = values
     if dimensions is None:
         dimensions = [str(i) for i in range(length)]
-    if not isinstance(dimensions, (tuple, list)) or len(dimensions) != length or any(
-        not isinstance(item, str) or not item for item in dimensions
-    ) or len(set(dimensions)) != length:
-        raise ValueError("dimensions must uniquely name each numeric coordinate")
+    _validate_numeric_dimensions(dimensions, length=length)
     return {"schema": "kg-numeric-vectors/1", "dimensions": list(dimensions),
             "source_sha256": source_sha256, "docs": docs}
 

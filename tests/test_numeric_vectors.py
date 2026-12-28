@@ -213,6 +213,50 @@ class NumericTests(unittest.TestCase):
                 self.assertEqual(json.dumps(index), before)
                 self.assertEqual(list(docs.items()), list(reversed(pairs) if reverse else pairs))
 
+    def test_persisted_index_metadata_rejected_even_without_candidates(self):
+        from copy import deepcopy
+
+        for prefix, reverse, exclude_all in product(
+            ("a", "節点"), (False, True), (False, True),
+        ):
+            pairs = [(prefix + "a", [1, 2]), (prefix + "b", [3, 4])]
+            docs = dict(reversed(pairs) if reverse else pairs)
+            index = kg.numeric_index(docs, dimensions=["x", "y"], source_sha256=self.sha)
+            index = json.loads(json.dumps(index))
+            index["docs"] = dict(docs)
+            exclude = tuple(docs) if exclude_all else ()
+            expected = [] if exclude_all else [(prefix + "a", 0.0), (prefix + "b", 2.0)]
+            self.assertEqual(ga.numeric_search(index, [1, 2], exclude=exclude), expected)
+            cases = [
+                ("dimensions", value) for value in
+                (None, [], "xy", ["x", "x"], ["x", ""], ["x", 1], {})
+            ] + [
+                ("docs", value) for value in
+                (None, [], {}, dict(docs, **{"": [1, 2]}), {**docs, 1: [1, 2]})
+            ] + [
+                ("source_sha256", value) for value in ("bad", 12, "A" * 64)
+            ]
+            for key, value in cases:
+                with self.subTest(prefix=prefix, reverse=reverse, exclude_all=exclude_all,
+                                  key=key, value=value):
+                    bad = deepcopy(index)
+                    bad[key] = value
+                    before = deepcopy(bad)
+                    excluded = (tuple(value) if key == "docs" and exclude_all
+                                and isinstance(value, dict) else exclude)
+                    with self.assertRaises(ValueError):
+                        ga.numeric_search(bad, [1, 2], exclude=excluded)
+                    self.assertEqual(bad, before)
+            for key in ("dimensions", "docs"):
+                with self.subTest(prefix=prefix, reverse=reverse, exclude_all=exclude_all,
+                                  missing=key):
+                    bad = deepcopy(index)
+                    del bad[key]
+                    before = deepcopy(bad)
+                    with self.assertRaises(ValueError):
+                        ga.numeric_search(bad, [1, 2], exclude=exclude)
+                    self.assertEqual(bad, before)
+
     def test_invalid_parameters_rejected(self):
         for weights, scales in (([0, 0, 0, 0], [1] * 4), ([-1, 1, 1, 1], [1] * 4),
                                 ([1] * 4, [1, 0, 1, 1]), ([1, 1], [1] * 4)):
