@@ -112,6 +112,26 @@ class NumericTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "active dimensions"):
                     ga.numeric_search(self.index, [100, 10, 2, 10], active=factory(axes))
 
+    def test_unhashable_active_axes_are_rejected_as_invalid_dimensions(self):
+        for prefix, reverse, factory, axes in product(
+            ("", "節点"), (False, True),
+            (list, tuple, iter, lambda values: (v for v in values)),
+            (([0],), ({"x": 0},), ({0},), (0, [1]), (0, {}), (0, set())),
+        ):
+            with self.subTest(prefix=prefix, reverse=reverse, factory=factory.__name__, axes=axes):
+                docs = {prefix + "a": [1, 2], prefix + "b": [3, 4]}
+                index = kg.numeric_index(docs, source_sha256=self.sha)
+                if reverse:
+                    index["docs"] = dict(reversed(list(index["docs"].items())))
+                before = json.dumps(index)
+                with self.assertRaisesRegex(ValueError, "active dimensions"):
+                    ga.weighted_rms([1, 2], [3, 4], weights=[1, 1], scales=[1, 1],
+                                    active=factory(axes))
+                for exclude in ((), tuple(docs)):
+                    with self.assertRaisesRegex(ValueError, "active dimensions"):
+                        ga.numeric_search(index, [1, 2], active=factory(axes), exclude=exclude)
+                self.assertEqual(json.dumps(index), before)
+
     def test_search_rejects_invalid_parameters_even_without_candidates(self):
         for prefix, reverse, factory, kind in product(
             ("", "節点"), (False, True), (list, tuple, iter), range(10),
