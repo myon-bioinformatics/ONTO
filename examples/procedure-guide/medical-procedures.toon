@@ -1,0 +1,119 @@
+schema: onto.medical-procedures/1
+source:
+  issue: myon-bioinformatics/myon-bioinformatics.github.io#1100
+  policy_source: myon-bioinformatics/Aoi#704
+  scope: 医療費控除（通常方式）・セルフメディケーション税制・高額療養費制度の3手続きについて、適用年分・基準日・確認日と公式出典、および候補間の関係（どちらか一方＝mutually_exclusive、先に差し引く＝deducted_before）を記録する。個別の申告可否・還付額・保険区分ごとの計算判定は範囲外。
+vocabulary:
+  administers[2]:
+    - [1]: Authority
+    - Procedure
+  applies_to_year[2]:
+    - [1]: Procedure
+    - TaxYear
+  based_on[2]:
+    - [1]: Procedure
+    - Source
+  mutually_exclusive[2]:
+    - [1]: Procedure
+    - Procedure
+  deducted_before[2]:
+    - [1]: Procedure
+    - Procedure
+nodes[11]:
+  - id: year-2026
+    type: TaxYear
+    name: 令和8年分
+    tax_year: 2026
+  - id: auth-nta
+    type: Authority
+    name: 国税庁
+  - id: auth-mhlw
+    type: Authority
+    name: 厚生労働省
+  - id: proc-medical-deduction-2026
+    type: Procedure
+    name: 医療費控除（通常方式）
+    procedure_key: jp-medical-expense-deduction-ordinary
+    jurisdiction: JP
+    tax_year: 2026
+    tax_year_label: 令和8年分
+    as_of: "2026-04-01"
+    as_of_label: 令和8年4月1日現在法令等
+    verified_on: "2026-12-30"
+    choice_note: セルフメディケーション税制との選択適用（後から変更不可）
+  - id: proc-self-medication-2026
+    type: Procedure
+    name: セルフメディケーション税制（医療費控除の特例）
+    procedure_key: jp-self-medication-tax-system
+    jurisdiction: JP
+    tax_year: 2026
+    tax_year_label: 令和8年分
+    as_of: "2026-04-01"
+    as_of_label: 令和8年分（令和8年度税制改正の対象・期限見直しは令和9年分以降に適用）
+    verified_on: "2026-12-30"
+    choice_note: 医療費控除（通常方式）との選択適用（後から変更不可）
+  - id: proc-high-cost-medical-2026
+    type: Procedure
+    name: 高額療養費制度
+    procedure_key: jp-high-cost-medical-expense-benefit
+    jurisdiction: JP
+    tax_year: 2026
+    tax_year_label: 令和8年分
+    as_of: 未確認
+    as_of_label: 加入する公的医療保険者ごとの適用区分・改定日を別途確認
+    verified_on: "2026-12-30"
+    deduction_cap_rule: 給付の対象となった医療費が上限（余剰は他の医療費から差し引かない）
+  - id: src-nta-1120
+    type: Source
+    name: 国税庁 No.1120 医療費を支払ったとき（医療費控除）
+    url: "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1120.htm"
+    revision: 令和8年4月1日現在法令等
+    verified_on: "2026-12-30"
+    content_sha256: 49eff0c0e807dbd45872b2b02bb3533bd8081757e8a1acbe0f2b2810e0db1785
+  - id: src-nta-tebiki-2026-24
+    type: Source
+    name: 国税庁 令和8年分 確定申告の手引き「医療費控除」
+    url: "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/03/order3/3-3_24.htm"
+    revision: 令和8年分
+    verified_on: "2026-12-30"
+    content_sha256: 17477e2071d171cdff69fa9a0fd96e78bc7f5c56919ec1402e5f6860bc61b3c4
+  - id: src-nta-tebiki-2026-pdf
+    type: Source
+    name: 国税庁 令和8年分 確定申告の手引き（PDF）
+    url: "https://www.nta.go.jp/taxes/shiraberu/shinkoku/tebiki/2026/pdf/008.pdf"
+    revision: 令和8年分
+    verified_on: "2026-12-30"
+    content_sha256: 未確認
+  - id: src-nta-2030
+    type: Source
+    name: 国税庁 No.2030 還付申告
+    url: "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/2030.htm"
+    revision: 還付申告（翌年1月1日から5年間）
+    verified_on: "2026-12-30"
+    content_sha256: 未確認
+  - id: src-mhlw-selfmed-r8
+    type: Source
+    name: 厚生労働省 令和8年度税制改正（セルフメディケーション税制）
+    url: "https://www.mhlw.go.jp/content/10807000/001713567.pdf"
+    revision: 令和8年度税制改正
+    verified_on: "2026-12-30"
+    content_sha256: 未確認
+edges[18]{source,relation,target}:
+  auth-nta,administers,proc-medical-deduction-2026
+  auth-nta,administers,proc-self-medication-2026
+  auth-mhlw,administers,proc-high-cost-medical-2026
+  proc-medical-deduction-2026,applies_to_year,year-2026
+  proc-self-medication-2026,applies_to_year,year-2026
+  proc-high-cost-medical-2026,applies_to_year,year-2026
+  proc-medical-deduction-2026,based_on,src-nta-1120
+  proc-medical-deduction-2026,based_on,src-nta-tebiki-2026-24
+  proc-medical-deduction-2026,based_on,src-nta-tebiki-2026-pdf
+  proc-medical-deduction-2026,based_on,src-nta-2030
+  proc-self-medication-2026,based_on,src-nta-tebiki-2026-24
+  proc-self-medication-2026,based_on,src-nta-tebiki-2026-pdf
+  proc-self-medication-2026,based_on,src-mhlw-selfmed-r8
+  proc-high-cost-medical-2026,based_on,src-nta-1120
+  proc-medical-deduction-2026,mutually_exclusive,proc-self-medication-2026
+  proc-self-medication-2026,mutually_exclusive,proc-medical-deduction-2026
+  proc-high-cost-medical-2026,deducted_before,proc-medical-deduction-2026
+  proc-high-cost-medical-2026,deducted_before,proc-self-medication-2026
