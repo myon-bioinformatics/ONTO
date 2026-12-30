@@ -65,3 +65,5 @@ flowchart LR
 ## 実装用データ
 
 [匿名化した知識グラフ](../examples/procedure-guide/housing-contract.toon)から `python -S examples/procedure-guide/build_guide.py examples/procedure-guide/housing-contract.toon` でMarkdownを生成できます。語彙と関係を `ontology.violations` で検証し、`graph_algorithms.topological_order` で作業順を調べます。個人情報の公開を防ぐ保証はこの検証とは別です。公開前の人手による確認を省略しないでください。
+
+医療費控除（通常方式）・セルフメディケーション税制・高額療養費制度の適用年分・基準日・確認日・公式出典および候補間関係（`mutually_exclusive` / `deducted_before`）の型付きグラフ例は [medical-procedures.toon](../examples/procedure-guide/medical-procedures.toon) にあります。
