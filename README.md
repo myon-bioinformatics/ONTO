@@ -89,6 +89,7 @@ knowledgegraph.search(index, "module not found")   # [(id, score), ...] 近い�
 ```
 
 - `vector_index`: 文字 n-gram の TF-IDF。`ModuleNotFoundError` は module・not・found・error にも分けるので、部分の言葉でも当たる。結果はそのまま JSON にでき、作るのは 1 回（ビルド時）、読むのはどこでも。
+- `hybrid_search(index, query, keyword_ids=[...], eligible_ids=[...], k=5, vector_floor=0.0)`: 呼び出し側で確認したキーワード一致 ID をその順で優先し、同じ索引から近い候補を足します。出力は `id`・`keyword_match`・`vector_score`（語を索引に残せなかった場合は `None`）を区別。適用対象 ID は両経路に効くので、トピックで絞っても候補が外へ漏れません。候補に限る任意のスコア下限は実データで調整し、近さだけを事実・オントロジーの関係の証拠にはしません。
 - `pack_vector` / `unpack_vector`: 埋め込み（別の所で動かしたモデルのベクトル）を int8 の短い文字列にする。
 - `graph_algorithms.neighbors`: 埋め込みどうしの近い順の表。グラフに表を持たせておけば、読む側はモデル無しで「近いもの」へ辿れる。
 
