@@ -72,6 +72,58 @@ class VectorTests(unittest.TestCase):
             index = kg.vector_index(TEXTS, doc_tf_cap=cap, keep=8)
             self.assertTrue(all(len(row) <= 8 for row in index["docs"].values()))
 
+    def test_hybrid_keyword_priority_scope_dedup_and_missing_vector(self):
+        texts = {"exact": "unrelated field", "candidate": "開発行為許可申請",
+                 "outside": "開発行為許可申請", "keyword2": "別の原稿"}
+        index = kg.vector_index(texts)
+        before = json.dumps(index, ensure_ascii=False)
+        q = "開発行為許可申請"
+        pure = kg.search(index, q, k=4)
+        self.assertIn("candidate", dict(pure))
+        self.assertNotIn("exact", dict(pure))  # compact index may lack exact label
+        rows = kg.hybrid_search(index, q, keyword_ids=["exact", "keyword2", "exact"],
+                                eligible_ids=["exact", "candidate"], k=3)
+        self.assertEqual(rows, [
+            {"id": "exact", "keyword_match": True, "vector_score": None},
+            {"id": "candidate", "keyword_match": False, "vector_score": dict(pure)["candidate"]},
+        ])
+        self.assertEqual(kg.hybrid_search(index, q, keyword_ids=["exact", "keyword2"], k=1),
+                         [{"id": "exact", "keyword_match": True, "vector_score": None}])
+        self.assertEqual(kg.search(index, q, k=4), pure)
+        self.assertEqual(json.dumps(index, ensure_ascii=False), before)
+
+    def test_hybrid_keeps_vector_score_separate_and_floor_only_filters_candidates(self):
+        index = kg.vector_index({"exact": "Tokyo NPO", "candidate": "Tokyo", "near": "Tokyo NPO application"})
+        q = "Tokyo NPO"
+        pure = dict(kg.search(index, q, k=3))
+        self.assertGreater(pure["exact"], pure["candidate"])
+        cutoff = (pure["exact"] + pure["candidate"]) / 2
+        rows = kg.hybrid_search(index, q, keyword_ids=["candidate"], vector_floor=cutoff, k=3)
+        self.assertEqual(rows[0], {"id": "candidate", "keyword_match": True, "vector_score": pure["candidate"]})
+        self.assertEqual(rows[1]["id"], "exact")
+        self.assertFalse(rows[1]["keyword_match"])
+        self.assertTrue(all(row["vector_score"] >= cutoff for row in rows[1:]))
+        self.assertEqual([row["id"] for row in kg.hybrid_search(index, q, k=3)],
+                         [key for key, _ in kg.search(index, q, k=3)])
+        self.assertEqual(kg.hybrid_search(index, "🦄🛸🦄"), [])
+        self.assertEqual(kg.hybrid_search(index, " ", keyword_ids=["exact"]), [])
+        self.assertEqual(kg.hybrid_search(index, q, k=0), [])
+        self.assertEqual(kg.hybrid_search(index, q, eligible_ids=[]), [])
+
+    def test_hybrid_rejects_bad_scope_and_parameters(self):
+        index = kg.vector_index(TEXTS)
+        for kw in ({"keyword_ids": ["missing"]}, {"keyword_ids": "ImportError"},
+                   {"eligible_ids": ["missing"]}, {"eligible_ids": [1]}, {"k": -1},
+                   {"k": True}, {"k": 1.5}, {"vector_floor": -0.1}, {"vector_floor": True},
+                   {"vector_floor": 1.1}, {"vector_floor": float("nan")},
+                   {"vector_floor": float("inf")}, {"vector_floor": "0.2"}):
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                kg.hybrid_search(index, "import", **kw)
+        with self.assertRaises(ValueError):
+            kg.hybrid_search(index, None)
+        with self.assertRaises(ValueError):
+            kg.hybrid_search({}, "import")
+
     def test_vector_algorithms_have_one_owner(self):
         for name in ("neighbors", "weighted_rms", "numeric_search"):
             self.assertIn(name, ga.__all__)
