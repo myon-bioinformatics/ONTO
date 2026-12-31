@@ -67,6 +67,27 @@ class MedicalProceduresTests(unittest.TestCase):
             nodes["proc-medical-deduction-2026"]["procedure_key"],
             "jp-medical-expense-deduction-ordinary",
         )
+        # Every source records as_of/applicable_year; unknown values stay
+        # explicitly 未確認 instead of being guessed.
+        for src in (n for n in data["nodes"] if n["type"] == "Source"):
+            with self.subTest(source=src["id"]):
+                if src["as_of"] != "未確認":
+                    datetime.date.fromisoformat(src["as_of"])
+                if src["applicable_year"] != "未確認":
+                    self.assertEqual(type(src["applicable_year"]), int)
+        # No procedure keeps an unconfirmed as_of any more: the high-cost
+        # benefit records the 2026-08 revision from its MHLW source, and
+        # self-medication is backed by NTA No.1129 as well.
+        for proc in procedures:
+            datetime.date.fromisoformat(proc["as_of"])
+        self.assertEqual(nodes["proc-high-cost-medical-2026"]["as_of"], "2026-08-01")
+        self.assertEqual(nodes["src-mhlw-kougakuiryou"]["as_of"], "2026-08-01")
+        self.assertEqual(nodes["src-mhlw-kougakuiryou"]["applicable_year"], 2026)
+        self.assertEqual(nodes["src-nta-1129"]["as_of"], "2026-04-01")
+        self.assertEqual(nodes["src-nta-1129"]["applicable_year"], 2026)
+        based_on = {(e["source"], e["target"]) for e in data["edges"] if e["relation"] == "based_on"}
+        self.assertIn(("proc-high-cost-medical-2026", "src-mhlw-kougakuiryou"), based_on)
+        self.assertIn(("proc-self-medication-2026", "src-nta-1129"), based_on)
         # Sources without a pinned content digest stay explicitly unconfirmed.
         self.assertEqual(len(nodes["src-nta-1120"]["content_sha256"]), 64)
         self.assertEqual(len(nodes["src-nta-tebiki-2026-24"]["content_sha256"]), 64)
