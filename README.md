@@ -211,8 +211,9 @@ Neo4j GDS を参考にした小規模参照実装であり、同一スコア・�
 `edge_cycle_basis` / `edge_directed_cycle` / `edge_dominators` を使います。
 閉路は元の辺位置を返し、証拠メタデータの並べ替えキーは呼び出し側が指定できます。
 関節点の低リンク演算は両入力境界で同じ実装を使用します。
-辺出現単位の6 API（`edge_cycle_basis`、`edge_directed_cycle`、`edge_dominators`、
-`edge_articulation_points`、`edge_collapse_reciprocal`、`edge_transitivity_witness`）は
+辺出現単位の8 API（`edge_cycle_basis`、`edge_directed_cycle`、`edge_dominators`、
+`edge_articulation_points`、`edge_collapse_reciprocal`、`edge_transitivity_witness`、
+`edge_potential_drops`、`edge_signed_balance`）は
 `graph_algorithms.py` 単独の標準ライブラリ実行でも利用できます。型付き Graph の構築・
 依存順序・ベクトル形式に必要な提供元は対応する関数から遅延 import します。
 旧 `knowledgegraph` の演算入口は廃止し、辺の多重出現を失う Graph への変換は行いません。
@@ -223,6 +224,14 @@ Neo4j GDS を参考にした小規模参照実装であり、同一スコア・�
 前者は明示された相互・無向関係のみを畳み込み、後者は入力投影内の構造的な欠落を返します。
 論理的な偽の証明ではなく、自己に戻る閉路は別演算で扱います。
 元の辺番号を必要とする呼び出し側は出現単位の API を利用してください。
+
+符号付きスカラーの出現単位演算には `edge_potential_drops(edges, potentials)`（始点値 − 終点値）と
+`edge_signed_balance(edges, fluxes, nodes=...)`（各節点の正味流入）を使えます。
+同一三つ組が複数ある場合も各出現の値を保持し、自己ループの正味流入はゼロです。
+辺の向きを反転する際に符号も反転すれば正味流入は不変です。
+これは電位・水圧・濃度等の共通グラフ演算であり、単位変換、物性則、流量の決定、
+風のベクトル場を代行しません。電気回路や流体等の物理則は SSIS/FFSS 側の正規 API が担当します。
+
 
 A* は整合的なヒューリスティックを検証し、Yen はループなしの複数最短経路、
 PageRank は任意の personalization、HITS・固有ベクトル中心性は収束状況を返します。

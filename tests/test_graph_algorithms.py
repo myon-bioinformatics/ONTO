@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 import unittest
-from itertools import combinations
+from itertools import combinations, product
 
 from ontolib import graph_algorithms as ga
 from onto import CycleError, Graph, GraphError
@@ -16,6 +16,101 @@ def graph(nodes, edges):
     for s, p, t in edges:
         result.link(s, p, t)
     return result
+
+
+class SignedOccurrenceTests(unittest.TestCase):
+    def test_signed_orientation_invariance_against_incidence_and_laplacian(self):
+        count = 0
+        for n in (3, 4, 5, 6, 8):
+            nodes = [str(j) for j in range(n)] + ["isolated"]
+            edges = [(str(j), "edge", str((j + 1) % n)) for j in range(n)]
+            potentials = {node: float(j*j - 2*j) for j, node in enumerate(nodes)}
+            # Only this fixture assumes a linear positive edge coefficient.
+            weights = [2.0 ** -(j % 3) for j in range(n)]
+            drops = ga.edge_potential_drops(edges, potentials)
+            self.assertEqual(math.fsum(drops), 0.0)
+            self.assertEqual(drops, [potentials[s]-potentials[t] for s, _, t in edges])
+            fluxes = [d*w for d, w in zip(drops, weights, strict=True)]
+            balance = ga.edge_signed_balance(edges, fluxes, nodes=nodes)
+            self.assertEqual(balance, {
+                node: math.fsum(f*((t == node)-(s == node))
+                                for (s, _, t), f in zip(edges, fluxes, strict=True))
+                for node in nodes})
+            self.assertEqual(math.fsum(balance.values()), 0.0)
+            g = graph(nodes, edges)
+            matrix = ga.graph_matrices(g, weights=dict(zip(edges, weights, strict=True)))
+            for node, row in zip(matrix["node_ids"], matrix["laplacian"], strict=True):
+                self.assertEqual(balance[node], math.fsum(
+                    -v*potentials[k] for k, v in zip(matrix["node_ids"], row, strict=True)))
+            for flips in product((False, True), repeat=n):
+                oriented = [(t,p,s) if flip else (s,p,t) for (s,p,t),flip in zip(edges,flips,strict=True)]
+                signs = [(-1 if flip else 1) for flip in flips]
+                new_drops = ga.edge_potential_drops(oriented, potentials)
+                self.assertEqual(new_drops, [d*sign for d,sign in zip(drops,signs,strict=True)])
+                self.assertEqual(ga.edge_signed_balance(oriented, [f*sign for f,sign in zip(fluxes,signs,strict=True)], nodes=nodes), balance)
+                count += 1
+        self.assertEqual(count, 376)
+
+    def test_cyclic_rotations_and_reflections_orders_one_to_sixteen(self):
+        count = 0
+        for n in range(1,17):
+            nodes = [str(j) for j in range(n)]
+            edges = [(str(j), "r", str((j+1)%n)) for j in range(n)]
+            g = graph(nodes, edges)
+            potentials = {node: float(j*j-2*j) for j,node in enumerate(nodes)}
+            # Arbitrary signed values, independent of any constitutive law.
+            flows = [float((j%5)-2) for j in range(n)]
+            drops = ga.edge_potential_drops(edges,potentials)
+            balance = ga.edge_signed_balance(edges,flows,nodes=nodes)
+            for shift in range(n):
+                for reflected in (False,True):
+                    mapping = {node:str((shift + (-j if reflected else j))%n) for j,node in enumerate(nodes)}
+                    if reflected:
+                        self.assertTrue(ga.graph_anti_automorphism(g,mapping))
+                        transformed = [(mapping[t],p,mapping[s]) for s,p,t in edges]
+                        sign = -1
+                    else:
+                        self.assertTrue(ga.graph_automorphism(g,mapping))
+                        transformed = [(mapping[s],p,mapping[t]) for s,p,t in edges]
+                        sign = 1
+                    transformed_phi = {mapping[k]:v for k,v in potentials.items()}
+                    self.assertEqual(ga.edge_potential_drops(transformed,transformed_phi), [sign*d for d in drops])
+                    self.assertEqual(ga.edge_signed_balance(transformed,[sign*f for f in flows]), {mapping[k]:v for k,v in balance.items()})
+                    count += 1
+        self.assertEqual(count,272)
+
+    def test_parallel_loop_isolated_and_explicit_source_example(self):
+        edges = [("A","edge","B"),("A","edge","B"),("B","edge","A"),("A","loop","A")]
+        potentials = {"A":4.0,"B":2.0,"isolated":9.0}
+        fluxes = [2.0,3.0,-1.0,1e308]
+        original = (list(edges), dict(potentials), list(fluxes))
+        self.assertEqual(ga.edge_potential_drops(edges,potentials), [2.,2.,-2.,0.])
+        self.assertEqual(ga.edge_signed_balance(edges,fluxes,nodes=["isolated"]), {"A":-6., "B":6., "isolated":0.})
+        self.assertEqual((edges,potentials,fluxes),original)
+        self.assertEqual(ga.edge_signed_balance([],[],nodes=["isolated"]), {"isolated":0.})
+        self.assertEqual(ga.edge_potential_drops([],{}), [])
+        ring = [("A","r","B"),("B","r","C"),("C","r","A")]
+        drops = ga.edge_potential_drops(ring,{"A":4.,"B":2.,"C":0.})
+        # Positive unit-consistent conductance is the fixture's choice, not a graph law.
+        self.assertEqual(ga.edge_signed_balance(ring,[d/2 for d in drops]), {"A":-3.,"B":0.,"C":3.})
+        self.assertEqual(ga.edge_signed_balance(ring, [(d+e)/2 for d,e in zip(drops,[0.,0.,6.],strict=True)]), {"A":0.,"B":0.,"C":0.})
+
+    def test_signed_occurrence_invalid_and_finite_boundaries(self):
+        edge = [("A","r","B")]
+        for potentials in ({"A":1}, {"A":1,"B":math.nan}, {"A":1,"B":True}, {"A":1e308,"B":-1e308}, {"A":1,"B":2,"":3}, []):
+            with self.subTest(potentials=potentials), self.assertRaises(ValueError):
+                ga.edge_potential_drops(edge,potentials)
+        for fluxes in ([],[1,2],[math.inf],[math.nan],[True],"1"):
+            with self.subTest(fluxes=fluxes), self.assertRaises(ValueError):
+                ga.edge_signed_balance(edge,fluxes)
+        for nodes in ("isolated",[""],[False]):
+            with self.subTest(nodes=nodes), self.assertRaises(ValueError):
+                ga.edge_signed_balance(edge,[1],nodes=nodes)
+        with self.assertRaises(ValueError):
+            ga.edge_signed_balance(edge*2,[1e308,1e308])
+        for bad_edges in ([("A","r","")],[("A","B")]):
+            with self.assertRaises(ValueError): ga.edge_potential_drops(bad_edges, {})
+            with self.assertRaises(ValueError): ga.edge_signed_balance(bad_edges, [0])
 
 
 class GraphAlgorithmsTest(unittest.TestCase):
