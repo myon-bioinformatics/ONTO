@@ -63,6 +63,8 @@ __all__ = [
     "edge_cycle_basis",
     "edge_directed_cycle",
     "edge_dominators",
+    "edge_potential_drops",
+    "edge_signed_balance",
     "edge_transitivity_witness",
     "eigenvector_centrality",
     "eulerian_trail",
@@ -193,6 +195,52 @@ def _occurrence_input(edges, keys):
     if len(keys) != len(edges):
         raise ValueError("one ordering key required per edge occurrence")
     return edges, keys
+
+
+def edge_potential_drops(edges, potentials):
+    """Return source minus target scalar value in the original occurrence order.
+
+    Reversing one reference edge negates that entry; a self-loop has zero drop.
+    Values must be finite and present for both endpoints. This is only an
+    oriented difference, not a constitutive flow law or a unit conversion.
+    """
+    edges, _ = _occurrence_input(edges, None)
+    if not isinstance(potentials, dict) or any(not isinstance(node, str) or not node for node in potentials):
+        raise ValueError("expected a map of nonempty node IDs to scalar values")
+    values = {node: _number(value) for node, value in potentials.items()}
+    if any(node not in values for source, _, target in edges for node in (source, target)):
+        raise ValueError("missing endpoint potential")
+    return [_number(values[source] - values[target]) for source, _, target in edges]
+
+
+def edge_signed_balance(edges, fluxes, *, nodes=()):
+    """Net signed inflow at each node, retaining every edge occurrence.
+
+    Positive flux means source-to-target; negative means the reverse.
+    Each occurrence subtracts its flux at source and adds it at target.
+    Reversing a reference edge and negating its value preserves the balance.
+    Self-loops contribute zero; optional extra nodes represent isolates.
+    Inputs have common units chosen by the caller; no physical law is inferred.
+    """
+    edges, _ = _occurrence_input(edges, None)
+    if isinstance(nodes, (str, bytes)) or isinstance(fluxes, (str, bytes)):
+        raise ValueError("nodes and fluxes must be collections")
+    nodes, fluxes = list(nodes), [_number(value) for value in fluxes]
+    if any(not isinstance(node, str) or not node for node in nodes):
+        raise ValueError("nonempty string node IDs required")
+    if len(fluxes) != len(edges):
+        raise ValueError("one signed flux required per edge occurrence")
+    terms = {node: [] for node in nodes}
+    for (source, _, target), flux in zip(edges, fluxes, strict=True):
+        terms.setdefault(source, [])
+        terms.setdefault(target, [])
+        if source != target:
+            terms[source].append(-flux)
+            terms[target].append(flux)
+    try:
+        return {node: _number(math.fsum(values)) for node, values in terms.items()}
+    except OverflowError as exc:
+        raise ValueError("node balance must be finite") from exc
 
 
 def edge_collapse_reciprocal(edges, directions, *, keys=None):
