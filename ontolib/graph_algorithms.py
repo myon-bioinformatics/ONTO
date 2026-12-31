@@ -69,6 +69,7 @@ __all__ = [
     "filtered_node_similarity",
     "floyd_warshall",
     "fast_random_projection",
+    "graph_anti_automorphism",
     "graph_automorphism",
     "graph_isomorphism",
     "graph_matrices",
@@ -2695,8 +2696,29 @@ def graph_automorphism(graph, mapping, *, predicates=None, match_types=True, dir
     Malformed graphs/mappings raise ValueError; a valid permutation that
     fails preservation returns False. Expected O(V+E) time and memory.
     """
-    if type(match_types) is not bool or direction not in ("out", "both"):
-        raise ValueError("match_types must be bool and direction out or both")
+    if direction not in ("out", "both"):
+        raise ValueError("direction must be out or both")
+    return _graph_permutation_matches(graph, mapping, predicates=predicates,
+                                      match_types=match_types, orientation=direction)
+
+
+def graph_anti_automorphism(graph, mapping, *, predicates=None, match_types=True):
+    """Check whether a supplied vertex bijection reverses every selected arrow.
+
+    An original occurrence (s, p, t) must match (mapping[t], p, mapping[s]).
+    Types, predicate labels, loops and occurrence multiplicity are preserved
+    exactly as in graph_automorphism. Unlike direction="both", reversing only
+    some arrows is not sufficient. A symmetric directed graph can satisfy
+    both tests. Numerical flow signs, arbitrary metadata and molecular
+    stereochemistry are not inferred or transformed.
+    """
+    return _graph_permutation_matches(graph, mapping, predicates=predicates,
+                                      match_types=match_types, orientation="reverse")
+
+
+def _graph_permutation_matches(graph, mapping, *, predicates, match_types, orientation):
+    if type(match_types) is not bool:
+        raise ValueError("match_types must be bool")
     allowed = _predicate_selection(predicates)
 
     if isinstance(graph, dict):
@@ -2724,7 +2746,7 @@ def graph_automorphism(graph, mapping, *, predicates=None, match_types=True, dir
         return False
 
     def key(s, p, t):
-        if direction == "both" and s > t:
+        if orientation == "both" and s > t:
             s, t = t, s
         return s, p, t
 
@@ -2732,8 +2754,12 @@ def graph_automorphism(graph, mapping, *, predicates=None, match_types=True, dir
     for s, p, t in edges:
         if allowed is None or p in allowed:
             counts[key(s, p, t)] += 1
-            moved[key(mapping[s], p, mapping[t])] += 1
+            a, b = mapping[s], mapping[t]
+            if orientation == "reverse":
+                a, b = b, a
+            moved[key(a, p, b)] += 1
     return counts == moved
+
 
 def density(graph, *, predicates=None, direction="both"):
     """Simple-projection density, excluding loops; zero for fewer than two nodes.
