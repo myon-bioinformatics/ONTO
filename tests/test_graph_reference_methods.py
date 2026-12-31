@@ -246,6 +246,59 @@ class InfluenceAndMatchingTests(unittest.TestCase):
                 self.assertEqual(ga.graph_automorphism(raw, mirror), size == 2)
                 self.assertTrue(ga.graph_automorphism(raw, mirror, direction="both"))
 
+    def test_graph_anti_automorphism_all_rotation_orders_and_mixed_orientation(self):
+        for size in range(1, 17):
+            ns = list(map(str, range(size)))
+            g = graph(ns, [(ns[i], ns[(i+1)%size]) for i in range(size)])
+            for phase in range(size):
+                r = {n:ns[(i+phase)%size] for i,n in enumerate(ns)}
+                m = {n:ns[(phase-i)%size] for i,n in enumerate(ns)}
+                with self.subTest(size=size, phase=phase):
+                    self.assertTrue(ga.graph_automorphism(g, r))
+                    self.assertTrue(ga.graph_anti_automorphism(g, m))
+                    self.assertEqual(ga.graph_anti_automorphism(g, r), size <= 2)
+                    self.assertEqual(ga.graph_automorphism(g, m), size <= 2)
+        # Reflection can preserve the unordered graph while failing to
+        # reverse EVERY original arrow in an asymmetrically oriented ring.
+        g = graph("abcd", [("b","a"),("b","c"),("c","d"),("d","a")])
+        m = dict(zip("abcd","adcb"))
+        self.assertTrue(ga.graph_automorphism(g,m,direction="both"))
+        self.assertFalse(ga.graph_anti_automorphism(g,m))
+
+    def test_graph_anti_automorphism_occurrences_predicates_types_and_invalid(self):
+        from copy import deepcopy
+        nodes = [{"id": n, "type":"Site"} for n in "ab"]
+        raw = kg.build_graph(nodes, [{"source":"a","relation":"flow+","target":"b","value":2},
+                                    {"source":"a","relation":"flow+","target":"b","value":2},
+                                    {"source":"a","relation":"flow-","target":"b","value":-1}])
+        swap = {"a":"b","b":"a"}
+        identity = {"a":"a","b":"b"}
+        before = deepcopy(raw)
+        self.assertTrue(ga.graph_anti_automorphism(raw,swap))
+        self.assertFalse(ga.graph_automorphism(raw,swap))
+        self.assertFalse(ga.graph_anti_automorphism(raw,identity))
+        self.assertEqual(raw,before)  # numeric signs and evidence are not transformed
+        raw["edges"].append({"source":"b","relation":"flow+","target":"a","value":1})
+        self.assertTrue(ga.graph_anti_automorphism(raw,swap))
+        raw["edges"].append({"source":"a","relation":"loop","target":"a"})
+        self.assertFalse(ga.graph_anti_automorphism(raw,swap))
+        self.assertTrue(ga.graph_anti_automorphism(raw,swap,predicates=["flow+","flow-"]))
+        raw["edges"].append({"source":"b","relation":"other","target":"b"})
+        self.assertFalse(ga.graph_anti_automorphism(raw,swap))
+        raw["edges"][-1]["relation"]="loop"
+        self.assertTrue(ga.graph_anti_automorphism(raw,swap))
+        raw["nodes"][0]["type"]="Other"
+        self.assertFalse(ga.graph_anti_automorphism(raw,swap))
+        self.assertTrue(ga.graph_anti_automorphism(raw,swap,match_types=False))
+        with self.assertRaises(ValueError):ga.graph_anti_automorphism(raw,{"a":"a"})
+        with self.assertRaises(ValueError):ga.graph_anti_automorphism(raw,swap,match_types=1)
+        with self.assertRaises(ValueError):ga.graph_anti_automorphism(raw,swap,predicates="flow+")
+        # Identity reverses only if reciprocal multiplicities agree.
+        self.assertFalse(ga.graph_anti_automorphism(raw,identity,match_types=False,predicates=["flow+"]))
+        raw["edges"].append({"source":"b","relation":"flow+","target":"a","value":1})
+        self.assertTrue(ga.graph_anti_automorphism(raw,identity,match_types=False,predicates=["flow+"]))
+        self.assertTrue(ga.graph_anti_automorphism({"nodes":[],"edges":[]},{}))
+
     def test_graph_automorphism_preserves_occurrence_types_and_predicates(self):
         from copy import deepcopy
         nodes = [{"id": n, "type": "Concept"} for n in "ab"]
