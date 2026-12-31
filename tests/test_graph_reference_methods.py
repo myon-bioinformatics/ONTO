@@ -234,6 +234,18 @@ class InfluenceAndMatchingTests(unittest.TestCase):
             self.assertEqual((directed, undirected), (size, size*2))
             self.assertEqual((ring.edges, ring.nodes), original)
 
+    def test_graph_automorphism_supplied_rotation_generators(self):
+        for size in (2, 3, 4, 5, 6, 8, 12, 16):
+            nodes = list(map(str, range(size)))
+            raw = kg.build_graph([{"id":n,"type":"Site"} for n in nodes],
+                [{"source":nodes[i],"relation":"next","target":nodes[(i+1)%size]} for i in range(size)])
+            rotate = {n:nodes[(i+1)%size] for i,n in enumerate(nodes)}
+            mirror = {n:nodes[-i%size] for i,n in enumerate(nodes)}
+            with self.subTest(size=size):
+                self.assertTrue(ga.graph_automorphism(raw, rotate))
+                self.assertEqual(ga.graph_automorphism(raw, mirror), size == 2)
+                self.assertTrue(ga.graph_automorphism(raw, mirror, direction="both"))
+
     def test_graph_automorphism_preserves_occurrence_types_and_predicates(self):
         from copy import deepcopy
         nodes = [{"id": n, "type": "Concept"} for n in "ab"]
