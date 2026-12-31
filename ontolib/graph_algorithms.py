@@ -69,6 +69,7 @@ __all__ = [
     "filtered_node_similarity",
     "floyd_warshall",
     "fast_random_projection",
+    "graph_automorphism",
     "graph_isomorphism",
     "graph_matrices",
     "global_minimum_cut",
@@ -660,13 +661,21 @@ def edge_articulation_points(edges, *, nodes=()):
     return sorted(undirected_low_links(adj)["articulation_points"])
 
 
-def _edges(graph, predicates):
-    graph.validate()
+def _predicate_selection(predicates):
     if isinstance(predicates, (str, bytes)):
         raise ValueError("predicates must be a collection of relation names")
-    allowed = None if predicates is None else frozenset(predicates)
+    try:
+        allowed = None if predicates is None else frozenset(predicates)
+    except TypeError as exc:
+        raise ValueError("predicates must be a collection of relation names") from exc
     if allowed is not None and any(not isinstance(p, str) or not p for p in allowed):
         raise ValueError("invalid predicate")
+    return allowed
+
+
+def _edges(graph, predicates):
+    graph.validate()
+    allowed = _predicate_selection(predicates)
     return [edge for edge in graph.edges if allowed is None or edge[1] in allowed]
 
 
@@ -2670,6 +2679,61 @@ def graph_isomorphism(left, right, *, predicates=None, match_types=True, max_sta
     return _match_graphs(left, right, predicates=predicates, induced=True,
                          match_types=match_types, max_states=max_states, full=True)
 
+
+
+def graph_automorphism(graph, mapping, *, predicates=None, match_types=True, direction="out"):
+    """Check a supplied bijection of the graph's node IDs, with no group search.
+
+    A typed Graph checks its stored unique triples, whereas a raw JSON graph
+    (nodes/edges arrays) retains every edge occurrence. By default each
+    directed, labelled triple and node type must be preserved. Explicit
+    direction="both" forgets endpoint orientation but *not* occurrence count:
+    reciprocal records remain two occurrences and loops remain one each.
+
+    Predicate and match_types selections restrict only the stated projection.
+    Other node/edge metadata, evidence and record order are not matched.
+    Malformed graphs/mappings raise ValueError; a valid permutation that
+    fails preservation returns False. Expected O(V+E) time and memory.
+    """
+    if type(match_types) is not bool or direction not in ("out", "both"):
+        raise ValueError("match_types must be bool and direction out or both")
+    allowed = _predicate_selection(predicates)
+
+    if isinstance(graph, dict):
+        from ontolib.knowledgegraph import build_graph
+        data = build_graph(graph.get("nodes"), graph.get("edges"))
+        nodes = {node["id"]: node for node in data["nodes"]}
+        edges, _ = _occurrence_input(
+            [(edge["source"], edge.get("relation"), edge["target"]) for edge in data["edges"]], None)
+    else:
+        from onto import Graph
+        if not isinstance(graph, Graph):
+            raise ValueError("expected a typed Graph or raw nodes/edges graph")
+        nodes = graph.nodes
+        edges, _ = _occurrence_input(_edges(graph, None), None)
+
+    if any(not isinstance(n, str) or not n or not isinstance(node, dict) or not isinstance(node.get("type"), str)
+           or not node["type"] for n, node in nodes.items()):
+        raise ValueError("each graph vertex needs a nonempty string id and type")
+    if (not isinstance(mapping, dict) or set(mapping) != set(nodes)
+            or any(not isinstance(target, str) for target in mapping.values())
+            or set(mapping.values()) != set(nodes)):
+        raise ValueError("mapping must be a bijection of all graph node ids")
+    if match_types and any(nodes[n]["type"] != nodes[target]["type"]
+                           for n, target in mapping.items()):
+        return False
+
+    def key(s, p, t):
+        if direction == "both" and s > t:
+            s, t = t, s
+        return s, p, t
+
+    counts, moved = Counter(), Counter()
+    for s, p, t in edges:
+        if allowed is None or p in allowed:
+            counts[key(s, p, t)] += 1
+            moved[key(mapping[s], p, mapping[t])] += 1
+    return counts == moved
 
 def density(graph, *, predicates=None, direction="both"):
     """Simple-projection density, excluding loops; zero for fewer than two nodes.

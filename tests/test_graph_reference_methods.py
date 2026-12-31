@@ -214,6 +214,84 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ga.celf(g, 7)
 
+    def test_graph_automorphism_directed_and_explicit_undirected_ring(self):
+        from itertools import permutations
+        for size in (4, 6):
+            nodes = list(map(str, range(size)))
+            ring = graph(nodes, [(nodes[i], nodes[(i+1) % size]) for i in range(size)])
+            original = (list(ring.edges), {n: dict(v) for n, v in ring.nodes.items()})
+            directed, undirected = 0, 0
+            for targets in permutations(nodes):
+                p = dict(zip(nodes, targets))
+                # Independent oracle: exact arc images, not a group enumerator in the implementation.
+                d = all((p[s], label, p[t]) in ring.edges for s, label, t in ring.edges)
+                u = all((p[s], label, p[t]) in ring.edges or (p[t], label, p[s]) in ring.edges
+                        for s, label, t in ring.edges)
+                self.assertEqual(ga.graph_automorphism(ring, p), d)
+                self.assertEqual(ga.graph_automorphism(ring, p, direction="both"), u)
+                directed += d
+                undirected += u
+            self.assertEqual((directed, undirected), (size, size*2))
+            self.assertEqual((ring.edges, ring.nodes), original)
+
+    def test_graph_automorphism_preserves_occurrence_types_and_predicates(self):
+        from copy import deepcopy
+        nodes = [{"id": n, "type": "Concept"} for n in "ab"]
+        edges = [{"source": s, "relation": p, "target": t} for s,p,t in
+                 [("a","r","b"),("b","r","a"),("a","r","b"),
+                  ("a","loop","a"),("b","loop","b")]]
+        raw = kg.build_graph(nodes, edges)
+        copy = deepcopy(raw)
+        swap = {"a":"b", "b":"a"}
+        self.assertFalse(ga.graph_automorphism(raw, swap))
+        self.assertTrue(ga.graph_automorphism(raw, swap, direction="both"))
+        self.assertTrue(ga.graph_automorphism(raw, swap, predicates=["loop"]))
+        self.assertEqual(raw, copy)
+        # Graph.link deduplicates identical triples, so its result is only
+        # about the stored graph, not the source's repeated assertion.
+        g = Graph()
+        for n in nodes:g.add(n["id"],n["type"])
+        for e in edges:g.link(e["source"],e["relation"],e["target"])
+        self.assertTrue(ga.graph_automorphism(g, swap))
+        self.assertEqual(len(g.edges), 4)
+        raw["edges"].append({"source":"a","relation":"loop","target":"a"})
+        self.assertFalse(ga.graph_automorphism(raw, swap, direction="both"))
+        raw["edges"].pop()
+        raw["nodes"][0]["type"] = "Gene"
+        self.assertFalse(ga.graph_automorphism(raw, swap, direction="both"))
+        self.assertTrue(ga.graph_automorphism(raw, swap, match_types=False, direction="both"))
+        raw["nodes"][0]["type"] = "Concept"
+        raw["edges"].append({"source":"a","relation":"other","target":"a"})
+        self.assertFalse(ga.graph_automorphism(raw, swap, direction="both"))
+        self.assertTrue(ga.graph_automorphism(raw, swap, direction="both", predicates=["r","loop"]))
+        # Reciprocal occurrences are not collapsed to a single undirected edge.
+        r = kg.build_graph([{"id": n, "type": "T"} for n in "abcd"],
+            [{"source":s,"relation":"r","target":t} for s,t in [("a","b"),("b","a"),("c","d")]])
+        self.assertFalse(ga.graph_automorphism(r, dict(zip("abcd","cdab")), direction="both"))
+
+    def test_graph_automorphism_invalid_inputs_and_false_matches(self):
+        g = graph("abc", [("a","b")])
+        for invalid in (None, [], {"a":"b","b":"a"}, {"a":"b","b":"b","c":"c"},
+                        {"a":"b","b":"a","c":"d"}, {"a":[],"b":"b","c":"c"},
+                        {"a":"a","b":"b","c":"c","d":"d"}):
+            with self.subTest(mapping=invalid), self.assertRaises(ValueError):
+                ga.graph_automorphism(g, invalid)
+        identity = dict(zip("abc","abc"))
+        self.assertTrue(ga.graph_automorphism(g, identity))
+        self.assertFalse(ga.graph_automorphism(g, dict(zip("abc","acb"))))
+        for kwargs in ({"match_types":1}, {"direction":"in"}, {"predicates":"r"},
+                       {"predicates":[[]]}, {"predicates":[""]}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                ga.graph_automorphism(g, identity, **kwargs)
+        for raw in ({"nodes":[{"id":"a","type":"T"}],"edges":[{"source":"a","target":"a"}]},
+                    {"nodes":[{"id":"a","type":"T"}],"edges":[{"source":"a","relation":"r","target":"b"}]},
+                    {"nodes":[{"id":"a"},{"id":"a","type":"T"}],"edges":[]},
+                    {"nodes":[{"id":"a"}],"edges":[]}, None):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                ga.graph_automorphism(raw, {"a":"a"})
+        self.assertTrue(ga.graph_automorphism(graph("", []), {}))
+        self.assertTrue(ga.graph_automorphism({"nodes":[],"edges":[]}, {}))
+
     def test_subgraph_typed_direction_predicates_and_induced(self):
         p = graph("ab", [("a", "b")], {"a": "Gene"})
         p.link("a", "second", "b")
