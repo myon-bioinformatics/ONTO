@@ -2646,9 +2646,7 @@ def _match_graphs(pattern, target, *, predicates, induced, match_types, max_stat
     _integer(max_states, "max_states", 1)
     if not isinstance(induced, bool) or not isinstance(match_types, bool):
         raise ValueError("matching flags must be bool")
-    if isinstance(predicates, (str, bytes)):
-        raise ValueError("predicates must be a collection")
-    selected = None if predicates is None else tuple(predicates)
+    selected = _predicate_selection(predicates)
     left, right = _relation_pairs(pattern, selected), _relation_pairs(target, selected)
     if len(pattern.nodes) > len(target.nodes) or (full and len(pattern.nodes) != len(target.nodes)):
         return None
@@ -2903,10 +2901,8 @@ def weakly_connected_components(graph, *, predicates=None):
     Ignore edge direction for connectivity; preserve node insertion order
     within and among components. Parallel edges do not increase membership.
     """
-    if isinstance(predicates, (str, bytes)):
-        raise ValueError("predicates must be a collection of relation names")
-    selected = None if predicates is None else tuple(predicates)
-    _edges(graph, selected)  # validate the selected relation names and dangling edges
+    selected = _predicate_selection(predicates)
+    graph.validate()  # traversal uses the existing indexes; no edge list is needed
     remaining = set(graph.nodes)
     rank = {node: i for i, node in enumerate(graph.nodes)}
     components = []
@@ -3045,9 +3041,7 @@ def dag_inventory(graph, *, predicates=None):
     triples count separately. A cyclic projection raises CycleError.
     This reports topology, not coordinates, labels, or rendering.
     """
-    if isinstance(predicates, (str, bytes)):
-        raise ValueError("predicates must be a collection of relation names")
-    selected = None if predicates is None else tuple(predicates)
+    selected = _predicate_selection(predicates)
     # Unit-edge distances are mathematically integral; the numeric path
     # provider represents weights as finite floats.
     distance = dag_longest_paths(graph, predicates=selected)["distance"]
