@@ -397,6 +397,50 @@ class InfluenceAndMatchingTests(unittest.TestCase):
         self.assertEqual(ga.graph_isomorphism(empty, empty), {})
         self.assertEqual(ga.graph_isomorphism(small, small, max_states=1), {"a": "a"})
 
+    def test_dependency_projection_uses_canonical_predicate_selection(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+
+        # The expected topology is declared independently of the graph algorithms.
+        p = graph("abc", [("a", "b")], {"a": "Gene", "c": "Evidence"})
+        q = graph("xyz", [("x", "y")], {"x": "Gene", "z": "Evidence"})
+        p.link("b", "observes", "c")
+        q.link("z", "observes", "x")
+        before = deepcopy((p.nodes, p.edges, q.nodes, q.edges))
+        operations = (
+            lambda predicates: ga.graph_isomorphism(p, q, predicates=predicates),
+            lambda predicates: ga.subgraph_isomorphism(p, q, predicates=predicates),
+            lambda predicates: ga.weakly_connected_components(p, predicates=predicates),
+            lambda predicates: ga.dag_inventory(p, predicates=predicates),
+        )
+        for operation in operations:
+            for invalid in (42, True, 3.5, object(), "r", b"r", [""], [1], [[]]):
+                with self.subTest(operation=operation, invalid=invalid):
+                    with self.assertRaises(ValueError):
+                        operation(invalid)
+        mapping = dict(zip("abc", "xyz"))
+        expected = (mapping, mapping, [["a", "b"], ["c"]],
+                    {"nodes": 3, "edges": 1, "roots": ["a", "c"],
+                     "leaves": ["b", "c"], "layers": [["a", "c"], ["b"]],
+                     "max_depth": 2, "is_dag": True})
+        for operation, result in zip(operations, expected, strict=True):
+            for form in (list, tuple, iter, frozenset):
+                with self.subTest(operation=operation, form=form):
+                    self.assertEqual(operation(form(["r", "r"])), result)
+        self.assertIsNone(operations[0](None))
+        self.assertIsNone(operations[1](None))
+        self.assertEqual(operations[2](iter(())), [["a"], ["b"], ["c"]])
+        self.assertEqual(operations[3](iter(()))["edges"], 0)
+        # Weak connectivity uses the canonical traversal indexes, not a
+        # discarded projected edge list. Dangling edges still fail validation.
+        with patch.object(ga, "_edges", wraps=ga._edges) as projected:
+            self.assertEqual(operations[2](iter(["r"])), expected[2])
+        self.assertEqual(projected.call_count, 0)
+        self.assertEqual((p.nodes, p.edges, q.nodes, q.edges), before)
+        p.link("a", "ignored", "missing")
+        with self.assertRaises(ValueError):
+            ga.weakly_connected_components(p, predicates=["r"])
+
     def test_full_match_prunes_impossible_relation_signatures_before_search(self):
         # Equal node counts but different selected labelled-edge counts.
         p = graph("abcd", [])
