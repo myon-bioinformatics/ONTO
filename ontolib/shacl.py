@@ -9,6 +9,7 @@ reasoning and SWRL execution belong to a separate reasoning layer
 ``leanrdf-shacl validate``.
 """
 import hashlib
+import importlib.metadata
 import json
 import os
 import shutil
@@ -34,11 +35,90 @@ LEANRDF_TARBALL_SHA256 = {
 }
 
 
+SHACL_NAMESPACE = "http://www.w3.org/ns/shacl#"
+
+# Terms the default pyshacl path actually checks: the SHACL 1.0 Core
+# vocabulary (W3C Recommendation, https://www.w3.org/TR/shacl/) that
+# pyshacl evaluates with advanced=False. SHACL-AF terms (sh:rule,
+# sh:target, sh:sparql, functions, JS) are deliberately absent because
+# this adapter does not enable them, and SHACL 1.2 draft terms
+# (sh:uniqueValuesFor, sh:someValue, sh:singleLine, sh:subsetOf,
+# sh:ShapeClass, sh:ByTypes, sh:reifierShape, ...) are absent because
+# a SHACL 1.0 validator silently ignores them, so a shapes graph using
+# one would pass without the rule ever being checked. Any sh: term in
+# the shapes graph outside this set is therefore reported as an
+# input-error naming the term, mirroring the LeanRDF engine's exit 3,
+# instead of being silently ignored (a misspelling such as
+# sh:minCuont is caught by the same check). Adopting a new term means
+# adding it here together with a negative fixture proving the engine
+# rejects data that violates it.
+PYSHACL_KNOWN_TERMS = frozenset({
+    # Shapes, targets and property paths (SHACL Core sections 2-3).
+    "Shape", "NodeShape", "PropertyShape", "PropertyGroup",
+    "targetClass", "targetNode", "targetSubjectsOf", "targetObjectsOf",
+    "deactivated", "severity", "message",
+    "name", "description", "order", "group", "defaultValue",
+    "path", "inversePath", "alternativePath",
+    "zeroOrMorePath", "oneOrMorePath", "zeroOrOnePath",
+    # Severity and node-kind instances (sections 2.1.3, 4.4.1).
+    "Severity", "Violation", "Warning", "Info",
+    "NodeKind", "BlankNode", "IRI", "Literal",
+    "BlankNodeOrIRI", "BlankNodeOrLiteral", "IRIOrLiteral",
+    # Constraint parameters (section 4).
+    "class", "datatype", "nodeKind",
+    "minCount", "maxCount",
+    "minExclusive", "minInclusive", "maxExclusive", "maxInclusive",
+    "minLength", "maxLength", "pattern", "flags",
+    "languageIn", "uniqueLang",
+    "equals", "disjoint", "lessThan", "lessThanOrEquals",
+    "not", "and", "or", "xone", "node", "property",
+    "qualifiedValueShape", "qualifiedMinCount", "qualifiedMaxCount",
+    "qualifiedValueShapesDisjoint",
+    "closed", "ignoredProperties", "hasValue", "in",
+})
+
+
+def _pyshacl_version():
+    """Measured installed pyshacl version (not a pin; pyproject sets a floor)."""
+    try:
+        return importlib.metadata.version("pyshacl")
+    except importlib.metadata.PackageNotFoundError:
+        return "unknown"
+
+
+def _unknown_shacl_terms(shapes_graph):
+    """Sorted sh: terms in the shapes graph outside PYSHACL_KNOWN_TERMS."""
+    graph = shapes_graph
+    if isinstance(graph, (str, Path, bytes, bytearray)):
+        from rdflib import Graph
+
+        parsed = Graph()
+        if isinstance(graph, (bytes, bytearray)):
+            parsed.parse(data=bytes(graph), format="turtle")
+        else:
+            parsed.parse(str(graph))
+        graph = parsed
+    unknown = set()
+    for triple in graph:
+        for term in triple:
+            text = str(term)
+            if text.startswith(SHACL_NAMESPACE):
+                name = text[len(SHACL_NAMESPACE):]
+                if name not in PYSHACL_KNOWN_TERMS:
+                    unknown.add(name)
+    return sorted(unknown)
+
+
 def check(data_graph, shapes_graph, *, inference="none", engine="pyshacl", binary=None):
     """Run SHACL Core using an explicitly installed engine; return a JSON report.
 
     The data graph is checked as supplied: no default OWL imports or inference.
     pyshacl (and rdflib) are opt-in dependencies, not needed for ONTO graphs.
+    On the pyshacl path the shapes graph is first scanned against
+    ``PYSHACL_KNOWN_TERMS``: an sh: term outside the SHACL 1.0 Core set
+    pyshacl actually checks (a SHACL 1.2 draft term, a SHACL-AF term, or
+    a misspelling) is an ``input-error`` naming the term, never a silent
+    pass, and the report records the measured ``engine_version``.
 
     With ``engine="leanrdf"`` the pinned LeanRDF ``leanrdf-shacl`` executable
     is called as a subprocess. ``data_graph``/``shapes_graph`` may then be RDF
@@ -71,6 +151,24 @@ def _check_pyshacl(data_graph, shapes_graph, *, inference):
         raise RuntimeError("Install onto-shared[shacl] for standards-based SHACL validation") from exc
     from rdflib.namespace import RDF, SH
 
+    engine_version = _pyshacl_version()
+    unknown = _unknown_shacl_terms(shapes_graph)
+    if unknown:
+        # No verdict: the engine would ignore these terms, so a conforms
+        # result would not cover the rules they were meant to express.
+        return {
+            "conforms": False,
+            "engine": "pyshacl",
+            "engine_version": engine_version,
+            "error": "input-error",
+            "results": [
+                {"kind": "input-error",
+                 "message": [f"shapes graph uses <{SHACL_NAMESPACE}{name}>, "
+                             f"which the pyshacl path does not check; "
+                             f"it is refused, not ignored"]}
+                for name in unknown
+            ],
+        }
     conforms, report_graph, _ = validate(
         data_graph=data_graph,
         shacl_graph=shapes_graph,
@@ -103,6 +201,7 @@ def _check_pyshacl(data_graph, shapes_graph, *, inference):
                 row[name] = values
         rows.append(row)
     return {"conforms": bool(conforms), "engine": "pyshacl",
+            "engine_version": engine_version,
             "results": sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))}
 
 

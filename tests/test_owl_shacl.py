@@ -103,6 +103,67 @@ class ShaclAdapterTests(unittest.TestCase):
         self.assertFalse(received[0]["advanced"])
         self.assertFalse(received[0]["do_owl_imports"])
 
+    def shapes_with(self, *triples):
+        g = Graph()
+        shape = URIRef("urn:food:FoodShape")
+        g.add((shape, RDF.type, SH.NodeShape))
+        g.add((shape, SH.targetClass, URIRef("urn:food:Food")))
+        for predicate, obj in triples:
+            g.add((shape, predicate, obj))
+        return g
+
+    def test_unknown_shacl_terms_are_input_error_not_silent_pass(self):
+        # SHACL 1.2 draft terms and a misspelling: a SHACL 1.0 validator
+        # would ignore them and pass, so the adapter must refuse by name
+        # before the engine runs.
+        engine = types.ModuleType("pyshacl")
+        def validate(**kwargs):
+            raise AssertionError("engine must not run on unknown sh: terms")
+        engine.validate = validate
+        cases = [
+            (URIRef("http://www.w3.org/ns/shacl#uniqueValuesFor"),
+             URIRef("urn:food:serial"), "uniqueValuesFor"),
+            (URIRef("http://www.w3.org/ns/shacl#singleLine"),
+             Literal(True), "singleLine"),
+            (URIRef("http://www.w3.org/ns/shacl#minCuont"),
+             Literal(1), "minCuont"),
+        ]
+        for predicate, obj, name in cases:
+            with self.subTest(term=name), \
+                    patch.dict(sys.modules, {"pyshacl": engine}):
+                got = shacl.check(Graph(), self.shapes_with((predicate, obj)))
+            self.assertFalse(got["conforms"])
+            self.assertEqual(got["error"], "input-error")
+            self.assertEqual(got["engine"], "pyshacl")
+            self.assertIn("engine_version", got)
+            self.assertIn(name, got["results"][0]["message"][0])
+
+    def test_unknown_shacl_class_and_object_terms_are_named(self):
+        engine = types.ModuleType("pyshacl")
+        engine.validate = lambda **kwargs: (_ for _ in ()).throw(
+            AssertionError("engine must not run on unknown sh: terms"))
+        g = Graph()
+        g.add((URIRef("urn:food:FoodShape"), RDF.type,
+               URIRef("http://www.w3.org/ns/shacl#ShapeClass")))
+        g.add((URIRef("urn:food:FoodShape"), SH.closed,
+               URIRef("http://www.w3.org/ns/shacl#ByTypes")))
+        with patch.dict(sys.modules, {"pyshacl": engine}):
+            got = shacl.check(Graph(), g)
+        self.assertEqual(got["error"], "input-error")
+        messages = " ".join(row["message"][0] for row in got["results"])
+        self.assertIn("ShapeClass", messages)
+        self.assertIn("ByTypes", messages)
+
+    def test_known_core_terms_reach_the_engine_and_record_version(self):
+        engine = types.ModuleType("pyshacl")
+        engine.validate = lambda **kwargs: (True, self.report(True), "ok")
+        shapes = ontology.read_graph(ROOT / "examples/food-shapes.ttl")
+        with patch.dict(sys.modules, {"pyshacl": engine}):
+            got = shacl.check(Graph(), shapes)
+        self.assertTrue(got["conforms"])
+        self.assertNotIn("error", got)
+        self.assertIn("engine_version", got)
+
     def test_inconsistent_report_never_claims_success(self):
         engine = types.ModuleType("pyshacl")
         engine.validate = lambda **kwargs: (True, self.report(False), "contradiction")
@@ -130,6 +191,39 @@ class ShaclAdapterTests(unittest.TestCase):
         data.add((URIRef("urn:food:bad"), URIRef("urn:food:protein_g"),
                   Literal(Decimal("3.0"), datatype=XSD.decimal)))
         self.assertTrue(shacl.check(data, shapes)["conforms"])
+
+    def test_negative_fixture_per_food_shape_rule(self):
+        # One record that must fail per rule in examples/food-shapes.ttl,
+        # so a rule silently stopping being checked turns this red.
+        try:
+            import pyshacl
+        except ModuleNotFoundError:
+            self.skipTest("pyshacl optional extra not installed")
+        from decimal import Decimal
+        from rdflib.namespace import XSD
+        shapes = ontology.read_graph(ROOT / "examples/food-shapes.ttl")
+        protein = URIRef("urn:food:protein_g")
+        bad = URIRef("urn:food:bad")
+        cases = {
+            "minCount": [],
+            "maxCount": [Literal(Decimal("1.0"), datatype=XSD.decimal),
+                         Literal(Decimal("2.0"), datatype=XSD.decimal)],
+            "datatype": [Literal("three")],
+            "minInclusive": [Literal(Decimal("-1.0"), datatype=XSD.decimal)],
+        }
+        for rule, values in cases.items():
+            with self.subTest(rule=rule):
+                data = Graph()
+                data.add((bad, RDF.type, URIRef("urn:food:Food")))
+                for value in values:
+                    data.add((bad, protein, value))
+                got = shacl.check(data, shapes)
+                self.assertFalse(got["conforms"], rule)
+                self.assertNotIn("error", got)
+                self.assertTrue(any(
+                    rule.lower() in component.lower()
+                    for row in got["results"]
+                    for component in row.get("component", ())), got)
 
 
 FAKE_LEANRDF = """#!{python}
