@@ -2839,7 +2839,8 @@ def distance_summary(graph, *, predicates=None, direction="both", weights=None):
     values = {}
     for source in adj:
         if weights is None:
-            dist = _unweighted(adj, source)[0]
+            # Eccentricity needs only distances, not shortest-path multiplicities.
+            _, dist = _breadth_first(adj, source)
             values[source] = max(dist.values()) if len(dist) == len(adj) else None
         else:
             dist = _dijkstra(adj, source)["distance"]
