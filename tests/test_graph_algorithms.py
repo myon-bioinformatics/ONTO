@@ -179,16 +179,20 @@ class GraphAlgorithmsTest(unittest.TestCase):
         options = dict(direction="both", predicates=("r",))
         before = (list(g.nodes), list(g.edges))
         with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
-              patch.object(ga, "_unweighted", wraps=ga._unweighted) as search):
+              patch.object(ga, "_unweighted", wraps=ga._unweighted) as search,
+              patch.object(ga, "_breadth_first", wraps=ga._breadth_first) as bfs):
             combined = ga.path_centralities(g, **options)
             self.assertEqual(projection.call_count, 1)
             self.assertEqual(search.call_count, len(g.nodes))
+            self.assertEqual(bfs.call_count, 0)
             projection.reset_mock()
             search.reset_mock()
+            bfs.reset_mock()
             separate = {name: getattr(ga, name + "_centrality")(g, **options) for name in combined}
             self.assertEqual(combined, separate)
             self.assertEqual(projection.call_count, 3)
-            self.assertEqual(search.call_count, 3 * len(g.nodes))
+            self.assertEqual(search.call_count, len(g.nodes))
+            self.assertEqual(bfs.call_count, 2 * len(g.nodes))
         self.assertEqual(before, (list(g.nodes), list(g.edges)))
         self.assertTrue(all(scores["z"] == 0.0 for scores in combined.values()))
         g.link("c", "r", "z")
@@ -241,6 +245,13 @@ class GraphAlgorithmsTest(unittest.TestCase):
                                     for measure, values in zip(
                                         ("closeness", "harmonic", "betweenness"), scores)}
                             self.assertEqual(actual, want)
+                            for measure in ("closeness", "harmonic"):
+                                with (patch.object(ga, "_unweighted", side_effect=AssertionError("unexpected path counting")),
+                                      patch.object(ga, "_breadth_first", wraps=ga._breadth_first) as bfs):
+                                    score = getattr(ga, measure + "_centrality")(
+                                        g, predicates=predicates, direction=direction)
+                                    self.assertEqual(score, want[measure])
+                                    self.assertEqual(bfs.call_count, len(ns))
                 self.assertEqual(before, (list(g.nodes), list(g.edges)))
 
     def test_longest_selected_shortest_path_matches_nested_public_calls(self):
