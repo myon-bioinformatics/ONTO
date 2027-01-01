@@ -670,6 +670,34 @@ class GraphMeasuresTests(unittest.TestCase):
                          {"eccentricity": {}, "radius": None, "diameter": None})
         self.assertEqual(ga.density(graph("a", [])), 0)
 
+    def test_distance_summary_reuses_distance_only_bfs(self):
+        from unittest.mock import patch
+
+        rng = random.Random(578)
+        for case in range(12):
+            nodes = [f"node-{i}" for i in range(case)]
+            edges = [(s, t) for s in nodes for t in nodes if rng.random() < .25]
+            g = graph(nodes, edges)
+            if len(nodes) > 1:
+                g.link(nodes[0], "other", nodes[-1])
+            before = (list(g.nodes), list(g.edges))
+            weights = dict.fromkeys(g.edges, 1)
+            for direction in ("out", "in", "both"):
+                for predicates in (None, ["r"], ["other"], []):
+                    with self.subTest(case=case, direction=direction, predicates=predicates):
+                        expected = ga.distance_summary(
+                            g, predicates=predicates, direction=direction, weights=weights)
+                        with (
+                            patch.object(ga, "_unweighted", side_effect=AssertionError(
+                                "distance summary must not count shortest paths")),
+                            patch.object(ga, "_breadth_first", wraps=ga._breadth_first) as search,
+                        ):
+                            actual = ga.distance_summary(
+                                g, predicates=predicates, direction=direction)
+                            self.assertEqual(actual, expected)
+                            self.assertEqual([call.args[1] for call in search.call_args_list], nodes)
+            self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
     def test_same_community_checks_partition_and_distinct_endpoints(self):
         g = graph("abc", [("a", "b")])
         labels = {"a": 1, "b": 1, "c": 2}
