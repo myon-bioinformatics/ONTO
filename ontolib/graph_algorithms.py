@@ -1282,7 +1282,10 @@ def _path_centralities(graph, predicates, direction, measures):
     harmonic = results.get("harmonic")
     betweenness = results.get("betweenness")
     for start in adj:
-        distances, sigma, parents, order = _unweighted(adj, start)
+        if betweenness is None:
+            _, distances = _breadth_first(adj, start)
+        else:
+            distances, sigma, parents, order = _unweighted(adj, start)
         if closeness is not None:
             reached, total = len(distances) - 1, sum(distances.values())
             closeness[start] = reached / total * reached / (len(adj) - 1) if total else 0.0
