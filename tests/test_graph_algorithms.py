@@ -294,6 +294,24 @@ class GraphAlgorithmsTest(unittest.TestCase):
             self.assertEqual(restore.call_count, 1)
         self.assertEqual(before, (list(g.nodes), list(g.edges)))
 
+    def test_longest_selected_shortest_path_skips_repeated_sources(self):
+        from unittest.mock import patch
+
+        g = graph("abcde", [("a", "r", "b"), ("b", "r", "c"), ("c", "r", "d")])
+        before = (list(g.nodes), list(g.edges))
+        for selected, expected, sources in (
+            (["a", "b", "a", "c", "b", "d", "e"], ["a", "b", "c", "d"], ["a", "b", "c", "d"]),
+            (["a"] * 5, ["a"], ["a"]),
+            (["e", "a", "e", "a"], ["e"], ["e", "a"]),
+        ):
+            with self.subTest(selected=selected):
+                with patch.object(ga, "_dijkstra", wraps=ga._dijkstra) as search:
+                    self.assertEqual(
+                        ga.longest_selected_shortest_path(g, iter(selected), direction="both"),
+                        expected)
+                    self.assertEqual([call.args[1] for call in search.call_args_list], sources)
+        self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
     def test_paths_filters_and_negative_cycles(self):
         edges = [("a", "r", "b"), ("a", "r", "c"), ("c", "r", "b"),
                  ("b", "r", "d"), ("d", "other", "a")]
