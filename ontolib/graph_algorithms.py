@@ -929,7 +929,7 @@ def longest_selected_shortest_path(graph, nodes, *, predicates=None, direction="
     Each earlier node is a source for the later nodes, as in nested calls to
     shortest_path without weights. Unreachable pairs are ignored; equal
     lengths retain the first pair and the same Dijkstra predecessor choices.
-    One projection and one search per source suffice. No result is cached.
+    One projection and one search per distinct source suffice. No result is cached.
     """
     selected = tuple(nodes)
     if len(selected) < 2:
@@ -939,7 +939,13 @@ def longest_selected_shortest_path(graph, nodes, *, predicates=None, direction="
         _require_node(adj, node)
     best_distance = -1
     chosen = None
+    seen_sources = set()
     for index, left in enumerate(selected[:-1]):
+        # A repeated source has only a subset of its first occurrence's
+        # later targets, so it cannot improve the strict first-pair maximum.
+        if left in seen_sources:
+            continue
+        seen_sources.add(left)
         result = _dijkstra(adj, left)
         for right in selected[index + 1:]:
             distance = result["distance"][right]
