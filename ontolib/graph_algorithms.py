@@ -1002,9 +1002,16 @@ def multi_source_dijkstra(graph, sources, *, predicates=None, direction="out", w
 
 
 def all_pairs_shortest_paths(graph, *, predicates=None, direction="out", weights=None):
-    """Exact repeated Dijkstra for nonnegative costs, intended for small graphs."""
+    """All-pairs distances using BFS for unit costs, Dijkstra otherwise."""
     adj = _adjacency(graph, predicates, direction, weights, nonnegative=True)
-    return {node: _dijkstra(adj, node)["distance"] for node in adj}
+    if weights is not None:
+        return {node: _dijkstra(adj, node)["distance"] for node in adj}
+    result = {}
+    for node in adj:
+        _, depth = _breadth_first(adj, node)
+        result[node] = {other: float(depth[other]) if other in depth else None
+                        for other in adj}
+    return result
 
 
 def bellman_ford(graph, start, *, predicates=None, direction="out", weights=None):

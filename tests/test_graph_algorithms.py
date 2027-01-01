@@ -323,6 +323,42 @@ class GraphAlgorithmsTest(unittest.TestCase):
                     self.assertEqual([call.args[1] for call in search.call_args_list], sources)
         self.assertEqual(before, (list(g.nodes), list(g.edges)))
 
+    def test_all_pairs_unit_distances_reuse_bfs_and_preserve_contract(self):
+        from unittest.mock import patch
+
+        edges = [("a", "r", "b"), ("a", "s", "b"), ("b", "r", "c"),
+                 ("c", "r", "a"), ("c", "s", "c")]
+        for names in ("abcd", ("始点", "中間", "終点", "孤立"), ()):
+            mapping = dict(zip("abcd", names))
+            renamed = [(mapping[s], p, mapping[t]) for s, p, t in edges] if names else []
+            for order in (names, tuple(reversed(names))):
+                g = graph(order, renamed)
+                before = (list(g.nodes), list(g.edges))
+                weights = dict.fromkeys(renamed, 1.0)
+                for direction, predicates in product(("out", "in", "both"),
+                                                      (None, ("r",), ("s",), ())):
+                    options = dict(direction=direction, predicates=predicates)
+                    with self.subTest(order=order, **options):
+                        expected = {n: ga.dijkstra(g, n, **options)["distance"]
+                                    for n in g.nodes}
+                        with (patch.object(ga, "_adjacency", wraps=ga._adjacency) as projection,
+                              patch.object(ga, "_breadth_first", wraps=ga._breadth_first) as bfs,
+                              patch.object(ga, "_dijkstra", side_effect=AssertionError("unexpected heap search"))):
+                            actual = ga.all_pairs_shortest_paths(g, **options)
+                        self.assertEqual(projection.call_count, 1)
+                        self.assertEqual(bfs.call_count, len(g.nodes))
+                        self.assertEqual(list(actual), list(expected))
+                        self.assertEqual(actual, expected)
+                        for n, row in actual.items():
+                            self.assertEqual(list(row), list(expected[n]))
+                            for target, value in row.items():
+                                if value is not None:
+                                    self.assertIs(type(value), float)
+                                    self.assertEqual(value.hex(), expected[n][target].hex())
+                        self.assertEqual(ga.all_pairs_shortest_paths(g, weights=weights, **options),
+                                         expected)
+                self.assertEqual(before, (list(g.nodes), list(g.edges)))
+
     def test_paths_filters_and_negative_cycles(self):
         edges = [("a", "r", "b"), ("a", "r", "c"), ("c", "r", "b"),
                  ("b", "r", "d"), ("d", "other", "a")]
