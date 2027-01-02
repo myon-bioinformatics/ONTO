@@ -12,6 +12,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -88,16 +89,7 @@ def _pyshacl_version():
 
 def _unknown_shacl_terms(shapes_graph):
     """Sorted sh: terms in the shapes graph outside PYSHACL_KNOWN_TERMS."""
-    graph = shapes_graph
-    if isinstance(graph, (str, Path, bytes, bytearray)):
-        from rdflib import Graph
-
-        parsed = Graph()
-        if isinstance(graph, (bytes, bytearray)):
-            parsed.parse(data=bytes(graph), format="turtle")
-        else:
-            parsed.parse(str(graph))
-        graph = parsed
+    graph = _parsed_graph(shapes_graph)
     unknown = set()
     for triple in graph:
         for term in triple:
@@ -107,6 +99,81 @@ def _unknown_shacl_terms(shapes_graph):
                 if name not in PYSHACL_KNOWN_TERMS:
                     unknown.add(name)
     return sorted(unknown)
+
+
+# Constraint parameters whose value must be a non-negative integer literal
+# (SHACL Core sections 4.2 and 4.4). A value outside that shape is read but
+# cannot be executed as written, so it is reported as skipped, not passed.
+_COUNT_TERMS = ("minCount", "maxCount", "minLength", "maxLength",
+                "qualifiedMinCount", "qualifiedMaxCount")
+
+
+def _parsed_graph(graph):
+    if isinstance(graph, (str, Path, bytes, bytearray)):
+        from rdflib import Graph
+
+        parsed = Graph()
+        if isinstance(graph, (bytes, bytearray)):
+            parsed.parse(data=bytes(graph), format="turtle")
+        else:
+            parsed.parse(str(graph))
+        return parsed
+    return graph
+
+
+def _skipped_constraints(shapes_graph):
+    """Constraints read but not executable as written, as skipped rows.
+
+    A broken ``sh:pattern`` regular expression and a count/length value
+    that is not a non-negative integer literal cannot be evaluated, so
+    they are listed here instead of being silently passed; any skipped
+    row makes the report's ``conforms`` null (no verdict). This is
+    distinct from input-error, which refuses terms the engine does not
+    check at all. Patterns using XPath-only constructs Python's ``re``
+    cannot judge (``\\p{...}`` classes, character-class subtraction)
+    are left to the engine rather than guessed at.
+    """
+    graph = _parsed_graph(shapes_graph)
+    rows = []
+    for shape, predicate, obj in graph:
+        name = str(predicate)[len(SHACL_NAMESPACE):] \
+            if str(predicate).startswith(SHACL_NAMESPACE) else None
+        if name == "pattern":
+            pattern = str(obj)
+            if "\\p{" in pattern or "\\P{" in pattern or "-[" in pattern:
+                continue
+            from rdflib import URIRef
+
+            flags = "".join(str(value) for value in
+                            graph.objects(shape, URIRef(SHACL_NAMESPACE + "flags")))
+            re_flags = 0
+            for flag, bit in (("i", re.IGNORECASE), ("m", re.MULTILINE),
+                              ("s", re.DOTALL), ("x", re.VERBOSE)):
+                if flag in flags:
+                    re_flags |= bit
+            try:
+                re.compile(pattern, re_flags)
+            except re.error as exc:
+                rows.append({
+                    "kind": "skipped",
+                    "component": [SHACL_NAMESPACE + "pattern"],
+                    "shape": [str(shape)],
+                    "message": [f"sh:pattern {pattern!r} is not a regular "
+                                f"expression this engine reads ({exc}); "
+                                f"it was not evaluated"],
+                })
+        elif name in _COUNT_TERMS:
+            value = obj.toPython() if hasattr(obj, "toPython") else obj
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                rows.append({
+                    "kind": "skipped",
+                    "component": [SHACL_NAMESPACE + name],
+                    "shape": [str(shape)],
+                    "message": [f"sh:{name} value {obj!r} is not a "
+                                f"non-negative integer literal; "
+                                f"it was not evaluated"],
+                })
+    return sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))
 
 
 def check(data_graph, shapes_graph, *, inference="none", engine="pyshacl", binary=None):
@@ -119,6 +186,12 @@ def check(data_graph, shapes_graph, *, inference="none", engine="pyshacl", binar
     pyshacl actually checks (a SHACL 1.2 draft term, a SHACL-AF term, or
     a misspelling) is an ``input-error`` naming the term, never a silent
     pass, and the report records the measured ``engine_version``.
+    Constraints read but not executable as written (a broken
+    ``sh:pattern``, a count/length value that is not a non-negative
+    integer literal, or a LeanRDF ``undetermined`` entry) are listed in
+    the report's ``skipped`` array and make ``conforms`` null: no
+    verdict, never a pass. The CLI maps that to exit code 2, distinct
+    from a violation (1) and from input-error.
 
     With ``engine="leanrdf"`` the pinned LeanRDF ``leanrdf-shacl`` executable
     is called as a subprocess. ``data_graph``/``shapes_graph`` may then be RDF
@@ -168,15 +241,26 @@ def _check_pyshacl(data_graph, shapes_graph, *, inference):
                              f"it is refused, not ignored"]}
                 for name in unknown
             ],
+            "skipped": [],
         }
-    conforms, report_graph, _ = validate(
-        data_graph=data_graph,
-        shacl_graph=shapes_graph,
-        inference=inference,
-        advanced=False,
-        do_owl_imports=False,
-        abort_on_first=False,
-    )
+    skipped = _skipped_constraints(shapes_graph)
+    try:
+        conforms, report_graph, _ = validate(
+            data_graph=data_graph,
+            shacl_graph=shapes_graph,
+            inference=inference,
+            advanced=False,
+            do_owl_imports=False,
+            abort_on_first=False,
+        )
+    except Exception:
+        if not skipped:
+            raise
+        # The engine could not run over a constraint already named as
+        # skipped; that is no verdict, never a pass or a crash verdict.
+        return {"conforms": None, "engine": "pyshacl",
+                "engine_version": engine_version,
+                "results": [], "skipped": skipped}
     reports = set(report_graph.subjects(RDF.type, SH.ValidationReport))
     if len(reports) != 1:
         raise ValueError("SHACL engine must return one sh:ValidationReport")
@@ -200,9 +284,11 @@ def _check_pyshacl(data_graph, shapes_graph, *, inference):
             if values:
                 row[name] = values
         rows.append(row)
-    return {"conforms": bool(conforms), "engine": "pyshacl",
+    return {"conforms": None if skipped else bool(conforms),
+            "engine": "pyshacl",
             "engine_version": engine_version,
-            "results": sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))}
+            "results": sorted(rows, key=lambda row: json.dumps(row, sort_keys=True)),
+            "skipped": skipped}
 
 
 def _leanrdf_binary(binary):
@@ -278,7 +364,8 @@ def _check_leanrdf(data_graph, shapes_graph, *, binary):
         message = (completed.stderr or completed.stdout).strip()
         kind = "input-error" if completed.returncode == 3 else "certificate-rejected"
         return {**report, "conforms": False, "error": kind,
-                "results": [{"kind": kind, "message": [message]}]}
+                "results": [{"kind": kind, "message": [message]}],
+                "skipped": []}
     if completed.returncode not in (0, 1):
         raise RuntimeError(
             f"leanrdf-shacl exited {completed.returncode}: "
@@ -304,11 +391,16 @@ def _check_leanrdf(data_graph, shapes_graph, *, binary):
         if messages:
             row["message"] = [str(m) for m in messages] if isinstance(messages, list) else [str(messages)]
         rows.append(row)
+    skipped = []
     for entry in payload.get("undetermined") or []:
-        row = {"kind": "undetermined"}
+        row = {"kind": "skipped"}
         for name in ("focus", "shape", "source"):
             if entry.get(name) is not None:
                 row[name] = [str(entry[name])]
-        rows.append(row)
-    return {**report, "conforms": conforms,
-            "results": sorted(rows, key=lambda row: json.dumps(row, sort_keys=True))}
+        row["message"] = ["the engine left this constraint undetermined; "
+                          "it was not evaluated"]
+        skipped.append(row)
+    return {**report, "conforms": None if skipped else conforms,
+            "results": sorted(rows, key=lambda row: json.dumps(row, sort_keys=True)),
+            "skipped": sorted(skipped,
+                               key=lambda row: json.dumps(row, sort_keys=True))}

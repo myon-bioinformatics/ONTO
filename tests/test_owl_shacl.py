@@ -164,6 +164,50 @@ class ShaclAdapterTests(unittest.TestCase):
         self.assertNotIn("error", got)
         self.assertIn("engine_version", got)
 
+    def test_broken_pattern_is_skipped_not_passed(self):
+        # Read but not executable: skipped with conforms null, distinct
+        # from input-error, and never a silent pass.
+        engine = types.ModuleType("pyshacl")
+        engine.validate = lambda **kwargs: (True, self.report(True), "ok")
+        shapes = self.shapes_with(
+            (SH.property, URIRef("urn:food:proteinShape")))
+        shapes.add((URIRef("urn:food:proteinShape"), SH.path,
+                    URIRef("urn:food:protein_g")))
+        shapes.add((URIRef("urn:food:proteinShape"), SH.pattern,
+                    Literal("[unclosed")))
+        with patch.dict(sys.modules, {"pyshacl": engine}):
+            got = shacl.check(Graph(), shapes)
+        self.assertIsNone(got["conforms"])
+        self.assertNotIn("error", got)
+        self.assertEqual(len(got["skipped"]), 1)
+        self.assertEqual(got["skipped"][0]["kind"], "skipped")
+        self.assertIn("pattern", got["skipped"][0]["component"][0])
+        self.assertIn("not evaluated", got["skipped"][0]["message"][0])
+
+    def test_bad_count_literal_is_skipped_not_passed(self):
+        engine = types.ModuleType("pyshacl")
+        engine.validate = lambda **kwargs: (True, self.report(True), "ok")
+        for value in (Literal("one"), Literal(-1), Literal(1.5)):
+            shapes = self.shapes_with((SH.minCount, value))
+            with self.subTest(value=str(value)), \
+                    patch.dict(sys.modules, {"pyshacl": engine}):
+                got = shacl.check(Graph(), shapes)
+            self.assertIsNone(got["conforms"])
+            self.assertEqual(len(got["skipped"]), 1)
+            self.assertIn("minCount", got["skipped"][0]["component"][0])
+
+    def test_engine_crash_over_skipped_constraint_is_no_verdict(self):
+        engine = types.ModuleType("pyshacl")
+        def validate(**kwargs):
+            raise ValueError("bad pattern")
+        engine.validate = validate
+        shapes = self.shapes_with((SH.pattern, Literal("[unclosed")))
+        with patch.dict(sys.modules, {"pyshacl": engine}):
+            got = shacl.check(Graph(), shapes)
+        self.assertIsNone(got["conforms"])
+        self.assertEqual(len(got["skipped"]), 1)
+        self.assertEqual(got["results"], [])
+
     def test_inconsistent_report_never_claims_success(self):
         engine = types.ModuleType("pyshacl")
         engine.validate = lambda **kwargs: (True, self.report(False), "contradiction")
@@ -239,6 +283,12 @@ if "minCuont" in shapes:
           "<http://www.w3.org/ns/shacl#minCuont>, which LeanRDF does not "
           "support; it is refused, not ignored", file=sys.stderr)
     raise SystemExit(3)
+if "sh:pattern" in shapes:
+    print(json.dumps({{"verdict": "proven", "conforms": True, "results": [],
+        "undetermined": [{{"focus": "urn:food:ok",
+                           "shape": "urn:food:FoodShape",
+                           "source": "urn:food:proteinShape"}}]}}))
+    raise SystemExit(0)
 if "urn:food:bad" in data:
     print(json.dumps({{"verdict": "rejected", "conforms": False, "results": [{{
         "focus": "urn:food:bad", "path": "urn:food:protein_g", "value": "-1",
@@ -284,6 +334,7 @@ class LeanrdfEngineTests(unittest.TestCase):
         self.assertEqual(got["exit_code"], 0)
         self.assertEqual(set(got["input_sha256"]), {"data", "shapes"})
         self.assertEqual(got["results"], [])
+        self.assertEqual(got["skipped"], [])
 
     def test_violation_exit_1_normalized(self):
         got = self.check("@prefix food: <urn:food:> .\nfood:bad a food:Food .\n"
@@ -294,6 +345,29 @@ class LeanrdfEngineTests(unittest.TestCase):
         self.assertEqual(got["results"][0]["focus"], ["urn:food:bad"])
         self.assertEqual(got["results"][0]["path"], ["urn:food:protein_g"])
         self.assertEqual(got["results"][0]["message"], ["must be nonnegative"])
+
+    def test_undetermined_becomes_skipped_with_null_conforms(self):
+        self.shapes.write_text(
+            "@prefix sh: <http://www.w3.org/ns/shacl#> .\n"
+            "@prefix food: <urn:food:> .\n"
+            "food:FoodShape a sh:NodeShape ; sh:targetClass food:Food ;\n"
+            "    sh:property [ sh:path food:protein_g ; sh:pattern \"[unclosed\" ] .\n")
+        got = self.check("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n")
+        self.assertIsNone(got["conforms"])
+        self.assertNotIn("error", got)
+        self.assertEqual(got["results"], [])
+        self.assertEqual(len(got["skipped"]), 1)
+        self.assertEqual(got["skipped"][0]["kind"], "skipped")
+        self.assertEqual(got["skipped"][0]["shape"], ["urn:food:FoodShape"])
+        # The CLI maps a skipped constraint to exit code 2 (no verdict).
+        self.data.write_text("@prefix food: <urn:food:> .\nfood:ok a food:Food .\n")
+        completed = subprocess.run(
+            [sys.executable, "-S", "onto.py", "shacl", str(self.data),
+             str(self.shapes), "--engine", "leanrdf",
+             "--leanrdf-bin", str(self.binary)],
+            cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIsNone(json.loads(completed.stdout)["conforms"])
 
     def test_misspelled_constraint_exit_3_keeps_name(self):
         self.shapes.write_text(MISSPELLED_SHAPES)
