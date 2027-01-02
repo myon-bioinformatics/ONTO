@@ -376,8 +376,10 @@ def main(argv=None):
                 result = shacl.check(args.graph, args.shapes, inference=args.inference,
                                      engine="leanrdf", binary=args.leanrdf_bin)
                 print(_dump(result, args.format))
-                # 0 conforms / 1 violation / 2 engine input error or missing binary.
-                return 2 if result.get("error") else (0 if result["conforms"] else 1)
+                # 0 conforms / 1 violation / 2 no verdict (input error,
+                # skipped constraint, or missing binary).
+                return 2 if result.get("error") or result.get("skipped") \
+                    else (0 if result["conforms"] else 1)
             from ontolib import ontology
             rdf = ontology.read_graph(args.graph)
             if args.action == "owl":
@@ -386,8 +388,10 @@ def main(argv=None):
             from ontolib import shacl
             result = shacl.check(rdf, ontology.read_graph(args.shapes), inference=args.inference)
             print(_dump(result, args.format))
-            # 0 conforms / 1 violation / 2 input error (unknown sh: term).
-            return 2 if result.get("error") else (0 if result["conforms"] else 1)
+            # 0 conforms / 1 violation / 2 no verdict (input error from an
+            # unknown sh: term, or a skipped constraint).
+            return 2 if result.get("error") or result.get("skipped") \
+                else (0 if result["conforms"] else 1)
         from ontolib import knowledgegraph as kg
 
         graph = _read_graph(args.graph)
